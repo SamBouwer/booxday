@@ -13,6 +13,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,9 +26,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.boox.day.ui.components.EInkToggle
+import com.boox.day.ui.components.EinkSecondaryButton
 import com.boox.day.ui.theme.EInkTheme
+import com.boox.day.vault.SafVault
+import com.boox.day.vault.VaultHealth
+import com.boox.day.vault.VaultProblem
+import com.boox.day.vault.VaultScanner
 import com.boox.day.vault.VaultSettings
 import com.boox.day.vault.VaultSettingsStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
 /**
@@ -127,7 +136,75 @@ fun VaultNoteSetting() {
                 color = EInkTheme.Colors.darkGray
             )
         }
+        VaultCheck(settings, ::change)
     }
+}
+
+/**
+ * The vault check (Dec 2026, [VaultScanner]): run a moment after the settings stop changing, so
+ * a wrong path or heading shows while it is typed, with the fix the user's notes suggest.
+ */
+@Composable
+private fun VaultCheck(settings: VaultSettings, change: (VaultSettings) -> Unit) {
+    val context = LocalContext.current
+    var health by remember { mutableStateOf<VaultHealth?>(null) }
+    var checking by remember { mutableStateOf(false) }
+    LaunchedEffect(settings.folderTemplate, settings.meetingsHeading, settings.notesHeading, settings.templatePath) {
+        delay(800)
+        val tree = DailyNoteWriter.chosenFolder(context) ?: return@LaunchedEffect
+        checking = true
+        health = withContext(Dispatchers.IO) {
+            runCatching { VaultScanner(SafVault(context, tree), settings).scan() }.getOrNull()
+        }
+        checking = false
+    }
+
+    @Composable
+    fun line(text: String) {
+        Text(text = text, fontSize = EInkTheme.Typography.bodySmall, color = EInkTheme.Colors.primary)
+    }
+    @Composable
+    fun fix(label: String, apply: () -> Unit) =
+        EinkSecondaryButton(text = label, onClick = apply, modifier = Modifier.fillMaxWidth())
+
+    Text(text = "Vault check", fontSize = EInkTheme.Typography.bodyMedium, fontWeight = FontWeight.Medium, color = EInkTheme.Colors.darkGray)
+    val result = health
+    when {
+        checking && result == null -> line("Checking the vault…")
+        result == null -> line("The vault couldn't be read. Choose the folder again.")
+        result.healthy -> line("Found ${result.notesChecked} recent daily notes, with both headings.")
+        else -> result.problems.forEach { problem ->
+            when (problem) {
+                VaultProblem.PathUnusable -> line("The note path can't be used (see above).")
+                is VaultProblem.NoNotes -> {
+                    line("No daily note at this path in the last ${problem.daysChecked} days.")
+                    if (problem.recommendedTemplate != null) {
+                        line("There is one at ${problem.example}.")
+                        fix("Use ${problem.recommendedTemplate}") { change(settings.copy(folderTemplate = problem.recommendedTemplate)) }
+                    }
+                }
+                is VaultProblem.HeadingNotFound -> {
+                    val (what, goes) = when (problem.section) {
+                        VaultProblem.Section.MEETINGS -> "Meetings" to "events"
+                        VaultProblem.Section.NOTES -> "Notes" to "memo pages"
+                    }
+                    line("None of the last ${result.notesChecked} notes has the $what heading \"${problem.configured}\", " +
+                        "so $goes go to BooxDay's own part of the note.")
+                    problem.recommended?.let { heading ->
+                        fix("Use \"$heading\"") {
+                            change(
+                                if (problem.section == VaultProblem.Section.MEETINGS) settings.copy(meetingsHeading = heading)
+                                else settings.copy(notesHeading = heading)
+                            )
+                        }
+                    }
+                }
+                is VaultProblem.TemplateNotFound ->
+                    line("The template \"${problem.path}\" isn't in the vault, so new notes get only the two headings.")
+            }
+        }
+    }
+    if (checking && result != null) line("Checking again…")
 }
 
 /** A labelled one-line text field, as in the CalDAV sign-in form. */

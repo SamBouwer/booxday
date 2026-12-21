@@ -113,6 +113,19 @@ class SafVaultLiveTest {
     }
 
     @Test
+    fun checksTheVault() {
+        // Read only: the settings in use on the tablet, then the default path (wrong for most vaults)
+        val inUse = VaultSettingsStore.read(context)
+        val health = timed("check with the settings in use") { VaultScanner(vault, inUse).scan() }
+        Log.i(TAG, "in use (${inUse.folderTemplate}): $health")
+
+        val wrongPath = inUse.copy(folderTemplate = VaultSettings.DEFAULT_TEMPLATE)
+        val lost = timed("check with the default path") { VaultScanner(vault, wrongPath).scan() }
+        Log.i(TAG, "default path: $lost")
+        assertTrue(lost.problems.first() is VaultProblem.NoNotes)
+    }
+
+    @Test
     fun findsFoldersAndFilesWhateverTheirCase() {
         vault.write(listOf(TEST_FOLDER, "Daily notes", "note.md")) { "one" }
 

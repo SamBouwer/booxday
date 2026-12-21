@@ -49,7 +49,8 @@ group, and groups whose marker the user removed, are never touched. A page with 
   first in the page's Notes group (decided 2026-12-21, replaces the explicit "Save as diagram" button);
   cropped to the writing, optional inverted copy for the dark theme + CSS snippet; done, live-tested on the
   Note Air and in Obsidian (tablet and laptop) 2026-12-21
-- [ ] Phase 5: vault health check
+- [x] Phase 5: vault health check: in the Daily notes card (no banner), checks path, both headings and the
+  template, with one-tap fixes; done, live-tested on the Note Air 2026-12-21
 - [ ] Phase 6: sync modes + "Sync now"
 - [ ] Phase 7: BYOK OpenAI-compatible AI endpoint
 - [ ] Phase 8: upstream issue + PRs

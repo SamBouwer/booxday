@@ -82,6 +82,19 @@ class SafVault(private val context: Context, private val tree: Uri) {
         }
     }
 
+    /** What is in the folder at [folders] (the vault itself when empty): names, and whether each is a folder. Empty when missing. */
+    fun list(folders: List<String>): List<Pair<String, Boolean>> = retryingStaleFolders {
+        val folder = folder(folders, create = false) ?: return@retryingStaleFolders emptyList()
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getDocumentId(folder))
+        resolver.query(
+            children,
+            arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE),
+            null, null, null
+        )?.use { c ->
+            buildList { while (c.moveToNext()) add(c.getString(0) to (c.getString(1) == DocumentsContract.Document.MIME_TYPE_DIR)) }
+        } ?: error("Could not list a vault folder")
+    }
+
     /** The folder at [folders] (the vault itself when empty); made when [create], else null if missing. */
     private fun folder(folders: List<String>, create: Boolean): Uri? {
         var current = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
