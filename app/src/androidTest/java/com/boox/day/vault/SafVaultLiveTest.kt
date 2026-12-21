@@ -47,7 +47,10 @@ class SafVaultLiveTest {
 
     @Test
     fun readsTheDaysNoteAtTheTemplatePath() {
-        val settings = VaultSettings(folderTemplate = args.getString("vaultTemplate") ?: VaultSettings.DEFAULT_TEMPLATE)
+        // Spaces in an am instrument argument are hard to pass through adb shell: "%20" stands for one
+        val template = args.getString("vaultTemplate")?.replace("%20", " ")
+        Log.i(TAG, "template argument: $template")
+        val settings = VaultSettings(folderTemplate = template ?: VaultSettings.DEFAULT_TEMPLATE)
         val date = args.getString("vaultDate")?.let(LocalDate::parse) ?: LocalDate.now()
         val path = settings.notePath(date)!!
 
