@@ -524,8 +524,11 @@ class ExportEngine(
         return pageNumber
     }
 
-    /** The whole page at its own size, or null when there is nothing to draw. */
-    internal suspend fun renderBitmapForPage(pageId: String, withTextBoxes: Boolean = true): Bitmap? {
+    /**
+     * The whole page at its own size, or null when there is nothing to draw. Without [withPaper]
+     * (Dec 2026), the page is plain white: no lines or grid, for a picture of just the writing.
+     */
+    internal suspend fun renderBitmapForPage(pageId: String, withTextBoxes: Boolean = true, withPaper: Boolean = true): Bitmap? {
         ensureNotMainThread("ExportBitmap")
         val data = fetchPageData(pageId)
         val content = if (withTextBoxes) data.content
@@ -537,10 +540,10 @@ class ExportEngine(
         try {
             val canvas = Canvas(bitmap)
             // Scale = 1f (bitmap is native logical size)
-            drawBg(
+            if (withPaper) drawBg(
                 context, canvas, data.page.getBackgroundType(), data.page.background,
                 frame.corner, authorCanvasWidth = data.page.authorCanvasWidth
-            )
+            ) else canvas.drawColor(android.graphics.Color.WHITE)
             MemoPageRenderer.drawMemoPage(context, canvas, content, frame.corner)
         } catch (e: Throwable) {
             bitmap.recycle()
