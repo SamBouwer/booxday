@@ -80,6 +80,8 @@ object ModelConfigProvider {
      * is never skipped down to nothing.
      */
     fun getChain(job: AiJob): List<AiModel> {
+        // Dec 2026: the user's own endpoint has only the model typed for the job (BooxDay's are OpenRouter ids)
+        if (AiEndpoint.isCustom) return listOf(endpointModel(job, AiEndpoint.settings))
         val pick = userModel(job)?.takeIf { pickProblem(job, it.id) == null }
         return (listOfNotNull(pick) + usableDefaults(job)).distinctBy { it.id }
     }
@@ -174,6 +176,20 @@ object ModelConfigProvider {
             userChoice = true,
             reasoning = AiModelSettings.reasoningConfig(choice.reasoning, choice.reasoningOptions),
             job = job
+        )
+    }
+
+    /**
+     * The custom endpoint's model for [job] (Dec 2026): what the user typed, with the job's abilities,
+     * temperature and output room. No reasoning level: that is OpenRouter's parameter.
+     */
+    internal fun endpointModel(job: AiJob, settings: AiEndpointSettings): AiModel.Custom {
+        val id = settings.modelFor(job)
+        return AiModel.Custom(
+            id = id,
+            displayName = id.substringAfterLast("/").ifEmpty { "No model set" },
+            capabilities = job.capabilities,
+            defaultConfig = AiConfig(temperature = job.temperature, maxTokens = job.defaultMaxTokens)
         )
     }
 

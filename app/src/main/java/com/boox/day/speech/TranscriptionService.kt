@@ -204,7 +204,7 @@ class TranscriptionService(
 
             TranscriptionSource.GEMINI -> {
                 // AI transcription runs on the user's own OpenRouter key (Oct 2026)
-                if (!com.boox.day.security.UserOpenRouterKey.hasKey) {
+                if (!com.boox.day.api.AiEndpoint.ready) {
                     Log.w(TAG, "GEMINI mode without an OpenRouter key")
                     com.boox.day.ui.AiKeyGate.open(com.boox.day.ui.AiKeyGate.Reason.NO_KEY)
                     return StartResult.NeedsApiKey

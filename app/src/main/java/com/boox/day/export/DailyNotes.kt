@@ -78,7 +78,7 @@ object DailyNotes {
      */
     suspend fun writeNote(context: Context, date: LocalDate, createMissing: Boolean = false): String = withContext(Dispatchers.IO) {
         val app = context.applicationContext
-        val digest = DayDigestLoader(app).load(date, withMemoText = true, withFullTaskText = true)
+        val digest = DayDigestLoader(app).load(date, withMemoText = true, withFullTaskText = true, withWidgetRevision = true)
         val use24Hour = SleepAgenda.settings(app).timeFormat == AppSettings.TimeFormat.TwentyFourHour
         val vault = VaultSettingsStore.read(app)
         if (vault.enabled) {
@@ -120,14 +120,18 @@ object DailyNotes {
      */
     internal suspend fun writeVaultNote(
         context: Context,
-        digest: DayDigest,
+        loaded: DayDigest,
         vault: VaultSettings,
         use24Hour: Boolean,
         createMissing: Boolean
     ): String {
         val tree = DailyNoteWriter.chosenFolder(context) ?: throw VaultNotUsable("choose the vault folder first")
-        val path = vault.notePath(digest.date) ?: throw VaultNotUsable("the note path in Preferences can't be used")
+        val path = vault.notePath(loaded.date) ?: throw VaultNotUsable("the note path in Preferences can't be used")
         val files = SafVault(context, tree)
+        // Boxes ticked in Obsidian go to the tasks first, so this write keeps them (VaultTaskTicks)
+        val digest = if (VaultTaskTicks.pull(context, loaded.date, runCatching { files.readText(path) }.getOrNull())) {
+            DayDigestLoader(context).load(loaded.date, withMemoText = true, withFullTaskText = true, withWidgetRevision = true)
+        } else loaded
         // Pictures only for a note there is (or will be): none for a day BooxDay leaves alone
         val pictures = if (createMissing || vault.autoCreateNotes || files.exists(path)) {
             VaultPagePictures.update(context, files, digest, dark = vault.darkPictures)
@@ -153,6 +157,7 @@ object DailyNotes {
             if (DailyNoteMarkdown.isEmpty(block)) DailyNoteMarkdown.withoutBlock(update.note)
             else DailyNoteMarkdown.merge(update.note, block, frontMatter = "")
         }
+        VaultTaskTicks.remember(context, digest)
         return path.joinToString("/")
     }
 

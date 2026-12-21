@@ -109,7 +109,7 @@ fun BooxNotesSettingsDialog(
     val settingsPage = BooxNotesPlaces.settingsPage
 
     // Pages are read by AI on the user's own OpenRouter key (Oct 2026); without one indexing waits
-    val isStandaloneWithoutOcrKey = !com.boox.day.security.UserOpenRouterKey.hasKey
+    val isStandaloneWithoutOcrKey = !com.boox.day.api.AiEndpoint.ready
 
     // Check current permission status
     var hasPermission by remember {
@@ -384,7 +384,7 @@ private fun BooxNotesSetupSteps(
         calendarState = calendar?.state,
         ocrOn = settings.ocrSettings.enabled,
         aiOn = settings.aiEnabled,
-        hasKey = com.boox.day.security.UserOpenRouterKey.hasKey,
+        hasKey = com.boox.day.api.AiEndpoint.ready,
         onRequestAccess = onRequestAccess,
         onCheckNow = onCheckNow,
         onOpenCalendarAccounts = onOpenCalendarAccounts,

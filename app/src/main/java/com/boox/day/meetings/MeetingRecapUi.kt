@@ -175,7 +175,7 @@ private fun RecapFlow(event: CalendarEvent) {
             // Unchanged notes: no AI call, and no key needed
             cached != null && !force -> screen = RecapScreen.Show(cached.first, changed = cached.second != fingerprint)
             !GlobalAppSettings.current.aiEnabled -> screen = RecapScreen.Blocked(AI_OFF)
-            !UserOpenRouterKey.hasKey -> {
+            !com.boox.day.api.AiEndpoint.ready -> {
                 MeetingRecapUi.close()
                 AiKeyGate.requireKey { MeetingRecapUi.open(event) }
             }

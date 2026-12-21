@@ -49,7 +49,7 @@ object MarkdownExport {
         try {
             days.forEachIndexed { index, day ->
                 onProgress?.invoke(index, days.size)
-                val digest = DayDigestLoader(app).load(LocalDate.parse(day.date), withMemoText = true, withFullTaskText = true)
+                val digest = DayDigestLoader(app).load(LocalDate.parse(day.date), withMemoText = true, withFullTaskText = true, withWidgetRevision = true)
                 val shown = DailyNoteMarkdown.shownPages(digest)
                 if (shown.isEmpty()) return@forEachIndexed
                 if (vault != null) {

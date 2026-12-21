@@ -1,6 +1,7 @@
 package com.boox.day.api.ai
 
 import com.boox.day.diagnostics.Log
+import com.boox.day.api.AiEndpoint
 import com.boox.day.api.ExtraBody
 import com.boox.day.api.OpenRouterAccount
 import com.boox.day.api.OpenRouterClient
@@ -61,10 +62,14 @@ object AiClient {
         Log.d(TAG, "Messages: ${request.messages.size}, JSON output: ${request.jsonOutput}, Reasoning: ${request.enableReasoning}")
 
         // The key may still be loading if this runs right after the app started
-        withContext(Dispatchers.IO) { UserOpenRouterKey.ensureLoaded() }
+        withContext(Dispatchers.IO) { AiEndpoint.ensureLoaded() }
+        // Dec 2026: the user's own endpoint has no OpenRouter key popup, nor OpenRouter's credit
+        val custom = AiEndpoint.isCustom
         if (!OpenRouterClient.hasApiKey()) {
-            Log.w(TAG, "No OpenRouter key saved")
-            if (promptForKey) AiKeyGate.open(AiKeyGate.Reason.NO_KEY)
+            Log.w(TAG, if (custom) "Custom AI endpoint not set up" else "No OpenRouter key saved")
+            if (promptForKey) {
+                if (custom) AiKeyGate.requestOpenAiSettings() else AiKeyGate.open(AiKeyGate.Reason.NO_KEY)
+            }
             return AiResponse.Error.NoApiKey()
         }
 
@@ -89,10 +94,10 @@ object AiClient {
                 cause = e
             )
         }
-        if (result is AiResponse.Error.KeyRejected && promptForKey) {
+        if (result is AiResponse.Error.KeyRejected && promptForKey && !custom) {
             AiKeyGate.open(AiKeyGate.Reason.KEY_REJECTED)
         }
-        noteCreditState(request.model.id, result)
+        if (!custom) noteCreditState(request.model.id, result)
         // A picked model's failure shows on its AI Models row until it answers again (Oct 2026)
         if (notePick) com.boox.day.api.AiPickStatus.noteResult(request.model, result)
         // Behind the next failure a dialog shows (2 Nov 2026); attributed to the active invocation scope if any
@@ -353,13 +358,15 @@ object AiClient {
         // list says so), only providers that take every setting are used, and the settings the model
         // doesn't take are left out: no provider would qualify otherwise (GPT-5 Nano takes no
         // temperature, HTTP 404 "No endpoints found"; OpenRouter ignored them anyway).
-        val listed = OpenRouterModelCatalog.model(request.model.id)
+        // Dec 2026: OpenRouter's list and routing mean nothing to the user's own endpoint
+        val custom = AiEndpoint.isCustom
+        val listed = if (custom) null else OpenRouterModelCatalog.model(request.model.id)
         val strictRouting = listed != null && when {
             request.jsonSchema != null -> listed.supportsJsonSchema
             request.jsonOutput -> listed.supportsJson
             else -> false
         }
-        val providerConfig = if (request.zeroDataRetention || strictRouting) {
+        val providerConfig = if (!custom && (request.zeroDataRetention || strictRouting)) {
             if (request.zeroDataRetention) Log.d(TAG, "Zero data retention providers only")
             ProviderConfig(
                 zdr = true.takeIf { request.zeroDataRetention },
@@ -377,7 +384,8 @@ object AiClient {
             messages = messages,
             temperature = config.temperature.takeUnless { strictRouting && listed?.supportsTemperature == false },
             maxTokens = config.maxTokens.takeUnless { strictRouting && listed?.supportsMaxTokens == false },
-            reasoning = reasoning.takeUnless { strictRouting && listed?.reasoning?.supported == false },
+            // OpenRouter's own reasoning object: an OpenAI-style endpoint may refuse it (Dec 2026)
+            reasoning = reasoning.takeUnless { custom || (strictRouting && listed?.reasoning?.supported == false) },
             responseFormat = responseFormat,
             provider = providerConfig
         )

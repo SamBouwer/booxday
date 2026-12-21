@@ -153,8 +153,10 @@ class BooxDayApp : Application() {
     /** The user's own OpenRouter key (the only key AI features use), read from encrypted storage off the main thread. */
     private fun initUserOpenRouterKey() {
         com.boox.day.security.UserOpenRouterKey.init(this)
+        // Dec 2026: OpenRouter or the user's own endpoint (its key loads with ensureLoaded)
+        com.boox.day.api.AiEndpoint.init(this)
         applicationScope.launch(Dispatchers.IO) {
-            com.boox.day.security.UserOpenRouterKey.ensureLoaded()
+            com.boox.day.api.AiEndpoint.ensureLoaded()
         }
         // Oct 2026: OpenRouter's model list, so retired models are skipped (refreshed daily with a key)
         com.boox.day.api.OpenRouterModelCatalog.init(this)

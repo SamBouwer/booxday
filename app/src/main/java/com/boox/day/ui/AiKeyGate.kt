@@ -67,7 +67,7 @@ object AiKeyGate {
             )
             return false
         }
-        if (UserOpenRouterKey.hasKey) return true
+        if (com.boox.day.api.AiEndpoint.ready) return true
         pendingAction = resume
         open(Reason.NO_KEY)
         return false
@@ -83,6 +83,8 @@ object AiKeyGate {
 
     /** Opens the popup; safe from any thread. */
     fun open(reason: Reason) {
+        // Dec 2026: the popup is about OpenRouter; the user's own endpoint is set up in AI Settings
+        if (com.boox.day.api.AiEndpoint.isCustom) return requestOpenAiSettings()
         onMain { openReason = reason }
     }
 
@@ -148,7 +150,7 @@ object AiKeyGate {
         shownResult = null
         val action = pendingAction
         pendingAction = null
-        if (resume && UserOpenRouterKey.hasKey) action?.invoke()
+        if (resume && com.boox.day.api.AiEndpoint.ready) action?.invoke()
     }
 
     /** Connect Again after a failed connection: the result popup closes, the feature keeps waiting. */

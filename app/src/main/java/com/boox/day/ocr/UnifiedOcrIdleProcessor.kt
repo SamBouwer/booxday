@@ -167,7 +167,7 @@ class UnifiedOcrIdleProcessor(private val context: Context) {
                 lastUserActivityMs = lastUserActivityMs,
                 nowMs = System.currentTimeMillis(),
                 waitingForKey = noWorkPassWaitingForKey,
-                hasKeyNow = UserOpenRouterKey.hasKey
+                hasKeyNow = com.boox.day.api.AiEndpoint.ready
             )
         ) {
             return false
@@ -424,7 +424,7 @@ class UnifiedOcrIdleProcessor(private val context: Context) {
                         UnifiedOcrPipeline.ProcessResult.BUDGET_EXHAUSTED -> {
                             Log.d(TAG, "Stopping queue processing: budget exhausted while processing ${item.sourceType}/${item.sourceId}/${item.pageId}")
                             // Battery: the next pages wait for the same key or budget - rest like an empty pass
-                            noWorkPassWaitingForKey = !UserOpenRouterKey.hasKey
+                            noWorkPassWaitingForKey = !com.boox.day.api.AiEndpoint.ready
                             lastNoWorkPassAtMs = System.currentTimeMillis()
                             break
                         }

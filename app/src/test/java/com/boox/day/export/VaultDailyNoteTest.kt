@@ -109,7 +109,7 @@ class VaultDailyNoteTest {
             - All day: Holiday
 
             ## Tasks
-            - [ ] Buy bread
+            - [ ] Buy bread %%booxday-task:t1%%
 
             ## Memos
 

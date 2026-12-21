@@ -190,10 +190,10 @@ class UnifiedOcrPipeline(private val context: Context) {
         // Step 2b: AI reads run on the user's own OpenRouter key and credit (Oct 2026), and only while
         // AI Features is on: otherwise indexing waits (nothing marked, nothing failed), and the reason
         // shows in Boox Notes settings (it kept saying "processing during idle time")
-        withContext(Dispatchers.IO) { com.boox.day.security.UserOpenRouterKey.ensureLoaded() }
+        withContext(Dispatchers.IO) { com.boox.day.api.AiEndpoint.ensureLoaded() }
         val waitReason = aiReadWaitReason(
             aiEnabled = com.boox.day.data.datastore.GlobalAppSettings.current.aiEnabled,
-            hasKey = com.boox.day.security.UserOpenRouterKey.hasKey,
+            hasKey = com.boox.day.api.AiEndpoint.ready,
             withinMonthlyLimit = { quotaManager.canReadWithAi() }
         )
         if (waitReason != null) {

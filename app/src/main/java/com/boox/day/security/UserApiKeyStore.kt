@@ -95,4 +95,19 @@ object UserApiKeyStore {
             .commit()
         return true
     }
+
+    /** The key for the user's own OpenAI-compatible endpoint (Dec 2026, api/AiEndpoint), or null. */
+    fun getCustomEndpointKey(context: Context): String? = securePrefs(context)?.getString(KEY_CUSTOM_ENDPOINT, null)
+
+    /**
+     * Saves the custom endpoint's key, encrypted only (never in plain preferences); null removes it.
+     * False when encrypted storage is unavailable.
+     */
+    fun setCustomEndpointKey(context: Context, key: String?): Boolean {
+        val secure = securePrefs(context) ?: return key == null
+        val edit = if (key == null) secure.edit().remove(KEY_CUSTOM_ENDPOINT) else secure.edit().putString(KEY_CUSTOM_ENDPOINT, key)
+        return edit.commit()
+    }
+
+    private const val KEY_CUSTOM_ENDPOINT = "custom_endpoint_api_key"
 }

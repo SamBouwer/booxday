@@ -319,6 +319,9 @@ class MainActivity : ComponentActivity() {
         // Multi-Device Sync: flush deferred live canvas reloads and trigger quiet pull/push if due
         com.boox.day.devicesync.DeviceSyncRuntime.onActivityResumed(this)
 
+        // Obsidian vault (Dec 2026): boxes ticked in today's note, e.g. after Sync Obsidian, go to the tasks
+        lifecycleScope.launch(Dispatchers.IO) { com.boox.day.export.VaultTaskTicks.pullToday(applicationContext) }
+
         // NOTIFICATION FIX: Detect permission changes from Android Settings
         // When user grants POST_NOTIFICATIONS outside the app (via system settings),
         // the permission launcher callback doesn't fire. We need to detect this on resume.

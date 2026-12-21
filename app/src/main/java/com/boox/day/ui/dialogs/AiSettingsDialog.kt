@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.boox.day.data.datastore.SetupChecklistStore
+import com.boox.day.ui.components.AiEndpointCard
 import com.boox.day.ui.components.AiModelsCard
 import com.boox.day.ui.components.AiOptionsCard
 import com.boox.day.ui.components.ApiKeySettingsCard
@@ -78,6 +79,7 @@ fun AiSettingsDialog(
     val modelsInView = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     LaunchedEffect(Unit) {
         if (com.boox.day.ui.attention.SettingsJump.consume(com.boox.day.ui.attention.SettingsPlace.AI_SETTINGS) &&
+            !com.boox.day.api.AiEndpoint.isCustom &&
             com.boox.day.security.UserOpenRouterKey.hasKey && com.boox.day.api.AiPickStatus.failures.isNotEmpty()
         ) {
             kotlinx.coroutines.delay(150)  // laid out first
@@ -148,8 +150,13 @@ fun AiSettingsDialog(
                     Column(
                         verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.paddingSmall)
                     ) {
+                        // Dec 2026: OpenRouter or the user's own endpoint; OpenRouter's key and model cards only for OpenRouter
+                        val custom = com.boox.day.api.AiEndpoint.isCustom
+                        val provider = if (custom) "your own AI endpoint" else "OpenRouter"
+                        AiEndpointCard()
+
                         // The user's own OpenRouter key (Oct 2026): AI features need it, so it comes first
-                        ApiKeySettingsCard()
+                        if (!custom) ApiKeySettingsCard()
 
                         // AI Features Master Toggle
                         SettingCard(
@@ -170,9 +177,9 @@ fun AiSettingsDialog(
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
                                         text = if (aiEnabled)
-                                            "When you use an AI tool, its page images, text or voice clip are sent to OpenRouter, on your own account, to be read or answered."
+                                            "When you use an AI tool, its page images, text or voice clip are sent to $provider, on your own account, to be read or answered."
                                         else
-                                            "Voice input, the AI tools and reading pages for search are off. None of your data goes to OpenRouter.",
+                                            "Voice input, the AI tools and reading pages for search are off. None of your data goes to $provider.",
                                         fontSize = EInkTheme.Preferences.explanationFontSize,
                                         color = EInkTheme.Colors.gray
                                     )
@@ -185,7 +192,7 @@ fun AiSettingsDialog(
                         }
 
                         // Oct 2026: which OpenRouter model each AI job uses
-                        AiModelsCard(aiEnabled = aiEnabled, modifier = Modifier.bringIntoViewRequester(modelsInView))
+                        if (!custom) AiModelsCard(aiEnabled = aiEnabled, modifier = Modifier.bringIntoViewRequester(modelsInView))
 
                         // Oct 2026: the three AI options that measurably change answers (replaced AI Preferences)
                         AiOptionsCard(aiEnabled = aiEnabled)
@@ -193,7 +200,9 @@ fun AiSettingsDialog(
                         // Privacy (Oct 2026): where AI requests go. Getting a key is the key card's job
                         SettingCard(
                             title = "Privacy",
-                            description = "BooxDay sends nothing to its developer. AI requests go from this tablet to OpenRouter, on your own account, and to the company that runs the model. Reading pages for search also sends memo and Boox Notes pages, while Settings → BOOX Notes & Search → Handwriting Search → Read my handwriting is on. Smart Suggestions and Optimize My Day also send your AI options. With AI Features off, none of your data goes to OpenRouter."
+                            description = "BooxDay sends nothing to its developer. AI requests go from this tablet to " +
+                                (if (custom) "your own AI endpoint, and whoever runs it" else "OpenRouter, on your own account, and to the company that runs the model") +
+                                ". Reading pages for search also sends memo and Boox Notes pages, while Settings → BOOX Notes & Search → Handwriting Search → Read my handwriting is on. Smart Suggestions and Optimize My Day also send your AI options. With AI Features off, none of your data goes to $provider."
                         ) {}
                     }
                 }

@@ -74,10 +74,12 @@ object DailyNoteMarkdown {
                 val box = if (task.completed) "[x]" else "[ ]"
                 val priority = if (task.priority.isNotEmpty()) "(${task.priority}) " else ""
                 val lines = (task.fullText ?: task.title)?.lines()?.map { it.trimEnd() }?.filter { it.isNotBlank() }
+                // Dec 2026: in a vault, the task's hidden id, so a box ticked in Obsidian goes back (TaskTicks)
+                val mark = if (inVault) " ${com.boox.day.vault.TaskTicks.mark(task.id)}" else ""
                 if (lines.isNullOrEmpty()) {
-                    appendLine("$indent- $box ${priority}_Handwritten task (not read yet)_")
+                    appendLine("$indent- $box ${priority}_Handwritten task (not read yet)_$mark")
                 } else {
-                    appendLine("$indent- $box $priority${lines.first()}")
+                    appendLine("$indent- $box $priority${lines.first()}$mark")
                     lines.drop(1).forEach { appendLine("$indent  $it") }
                 }
             }

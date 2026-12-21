@@ -1,7 +1,6 @@
 package com.boox.day.api
 
 import com.boox.day.BuildConfig
-import com.boox.day.security.UserOpenRouterKey
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
@@ -19,18 +18,22 @@ object OpenRouterClient {
 
     private const val BASE_URL = "https://openrouter.ai/api/v1/"
 
-    /** The user's own key, or "" when none is saved (AI features then ask for one). */
-    fun getActiveApiKey(): String = UserOpenRouterKey.value.orEmpty()
+    /** The key in use (OpenRouter's or the custom endpoint's, Dec 2026), or "" when none is saved. */
+    fun getActiveApiKey(): String = AiEndpoint.apiKey()
 
-    /** True when the user has saved an OpenRouter key. */
-    fun hasApiKey(): Boolean = UserOpenRouterKey.hasKey
+    /** True when AI requests can go out: an OpenRouter key, or a usable custom endpoint (AiEndpoint). */
+    fun hasApiKey(): Boolean = AiEndpoint.ready
 
-    // Dynamic auth interceptor - resolves key at request time
+    // Dynamic auth interceptor - resolves key and address at request time. Dec 2026: with the user's
+    // own endpoint (AiEndpoint), chat/completions goes there instead, without a header when it has no key
     private val authInterceptor = Interceptor { chain ->
-        val request = chain.request().newBuilder()
-            .addHeader("Authorization", "Bearer ${getActiveApiKey()}")
-            .build()
-        chain.proceed(request)
+        val original = chain.request()
+        val custom = if (AiEndpoint.isCustom) AiEndpointSettings.chatUrl(AiEndpoint.settings.baseUrl) else null
+        val builder = original.newBuilder()
+        if (custom != null && original.url.encodedPath.endsWith("/chat/completions")) builder.url(custom)
+        val key = getActiveApiKey()
+        if (key.isNotEmpty()) builder.addHeader("Authorization", "Bearer $key")
+        chain.proceed(builder.build())
     }
 
     // SECURITY: Only log in debug builds to prevent sensitive data exposure

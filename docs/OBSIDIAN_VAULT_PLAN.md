@@ -41,6 +41,14 @@ Each memo page's bullets under Notes are one group whose first line ends in a hi
 comment `%%booxday:<pageId>%%`. On a re-read the group is replaced in place. Lines outside the
 group, and groups whose marker the user removed, are never touched. A page with no text yet writes nothing.
 
+## Tasks ticked in Obsidian (added 2026-12-21, part of phase 9; not working yet)
+
+In vault mode each task line in BooxDay's block ends in a hidden `%%booxday-task:<id>%%`. BooxDay keeps how
+it wrote each box (with the task's revision); a box that reads otherwise in the note was changed in Obsidian
+and goes back to the task through the widget's tick path (so Task Sync hears of it), before every vault write
+and when BooxDay comes to the front. If the task also changed in BooxDay since that write, BooxDay wins.
+Task text edited in Obsidian is not taken back; only the box.
+
 ## Progress
 
 - [x] Phase 1: vault layer (SAF): done, live-tested on the Note Air 2026-12-21
@@ -52,9 +60,13 @@ group, and groups whose marker the user removed, are never touched. A page with 
   Note Air and in Obsidian (tablet and laptop) 2026-12-21
 - [x] Phase 5: vault health check: in the Daily notes card (no banner), checks path, both headings and the
   template, with one-tap fixes; done, live-tested on the Note Air 2026-12-21
-- [ ] Phase 6: sync modes + "Sync now"
+- [x] Phase 6: sync modes + "Sync now": Obsidian Sync / LiveSync via Advanced URI, return screen, status line,
+  auto after Write Today's Note and export; one-way (BooxDay → vault) confirmed on the Note Air and laptop 2026-12-21
 - [ ] Phase 7: BYOK OpenAI-compatible AI endpoint
 - [ ] Phase 8: upstream issue + PRs
+- [ ] Phase 9: two-way sync (vault → BooxDay) for everything BooxDay writes: task boxes and text, events,
+  memo text; added 2026-12-21. Starting point: the task-tick code below (built, not working yet: a box ticked
+  in Obsidian did not reach BooxDay after Sync Obsidian Now)
 
 ## Phases
 

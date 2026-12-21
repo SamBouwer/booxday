@@ -122,7 +122,7 @@ fun rememberSettingsAttention(accountsToReconnect: Int): SettingsAttention {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val settings = GlobalAppSettings.current
-    val hasKey = UserOpenRouterKey.hasKey
+    val hasKey = com.boox.day.api.AiEndpoint.ready
     val failingPicks = AiPickStatus.failures.size
     // Task Sync's and Multi-Device Sync's needs change with their runs, also while BooxDay stays in front
     val taskSyncStatus by com.boox.day.tasksync.TaskSync.statusChanges.collectAsState()

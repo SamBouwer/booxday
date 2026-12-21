@@ -204,7 +204,7 @@ fun HandwritingRecognitionDialog(
                         )
                         // Read on the tablet because AI Features is off or no OpenRouter key is saved (Oct 2026)
                         val aiOff = !com.boox.day.data.datastore.GlobalAppSettings.current.aiEnabled
-                        if (aiOff || !com.boox.day.security.UserOpenRouterKey.hasKey) {
+                        if (aiOff || !com.boox.day.api.AiEndpoint.ready) {
                             Text(
                                 text = if (aiOff) "Read on the tablet, because AI Features is off."
                                     else "Read on the tablet. Add an OpenRouter key in AI Settings for better results.",

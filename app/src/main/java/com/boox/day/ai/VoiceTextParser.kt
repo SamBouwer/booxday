@@ -297,7 +297,7 @@ If the audio is unclear or empty, return a brief note like "Could not understand
         Log.d(TAG, "formatTranscribedText: '${rawText.take(100)}...' (${rawText.length} chars)")
 
         // Without the user's own OpenRouter key the text goes in as heard (Oct 2026)
-        if (!com.boox.day.security.UserOpenRouterKey.hasKey) {
+        if (!com.boox.day.api.AiEndpoint.ready) {
             val capitalized = rawText.trim().replaceFirstChar { it.uppercaseChar() }
             com.boox.day.ui.SnackState.globalSnackFlow.tryEmit(
                 com.boox.day.ui.SnackConf(
