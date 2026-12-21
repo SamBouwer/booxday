@@ -1,0 +1,118 @@
+package com.boox.day.vault
+
+/**
+ * The Tasks list in BooxDay's part of a daily note, read back (Dec 2026, phase 9b): text and
+ * priority edited in Obsidian go to the task, and a line typed there without BooxDay's id becomes a
+ * new task. Ticks: [TaskTicks]. A task line deleted in Obsidian is not a delete (decided 2026-12-21):
+ * the next write brings it back.
+ */
+object NoteTasks {
+    private const val START = "<!-- booxday:start -->"
+    private const val END = "<!-- booxday:end -->"
+    /** What BooxDay writes for a handwritten task not read yet (DailyNoteMarkdown) */
+    private const val NOT_READ = "_Handwritten task (not read yet)_"
+
+    private val ITEM = Regex("""^(\s*)[-*+]\s+\[(.)](?:\s+(.*))?$""")
+    private val MARK = Regex("""%%booxday-task:([^%\s]+)%%""")
+    private val PRIORITY = Regex("""^\(([ABC])\)\s+""")
+
+    /** A task line in the note: its id (null for one typed in Obsidian), box, priority and words. */
+    data class Line(val id: String?, val done: Boolean?, val priority: String, val text: String?)
+
+    sealed interface Change {
+        data class SetText(val id: String, val text: String) : Change
+        data class SetPriority(val id: String, val priority: String) : Change
+        data class Add(val text: String, val done: Boolean, val priority: String) : Change
+    }
+
+    /** Words as compared and kept: each line trimmed, blank lines left out; null when none. */
+    fun normalize(text: String?): String? =
+        text?.lines()?.map { it.trim() }?.filter { it.isNotEmpty() }?.joinToString("\n")?.ifEmpty { null }
+
+    /**
+     * The task lines under "## Tasks" in BooxDay's part of [note], with the lines BooxDay indents
+     * under a task (the rest of its words). Empty when the note has no such list.
+     */
+    fun lines(note: String): List<Line> {
+        val all = note.lines()
+        val start = all.indexOfFirst { it.trim() == START }
+        if (start < 0) return emptyList()
+        val end = all.withIndex().indexOfFirst { (i, line) -> i > start && line.trim() == END }.takeIf { it >= 0 } ?: all.size
+        val heading = (start + 1 until end).firstOrNull { all[it].trim().equals("## Tasks", ignoreCase = true) } ?: return emptyList()
+
+        val found = mutableListOf<Line>()
+        val more = mutableListOf<String>()
+        var current: Line? = null
+        fun finish() {
+            current?.let { line ->
+                found += if (more.isEmpty()) line
+                else line.copy(text = normalize(listOfNotNull(line.text).plus(more).joinToString("\n")))
+            }
+            current = null
+            more.clear()
+        }
+        for (i in heading + 1 until end) {
+            val line = all[i]
+            if (line.startsWith("#")) break  // the next list (Memos, …)
+            val item = ITEM.find(line)
+            when {
+                item != null -> {
+                    finish()
+                    current = parseItem(item.groupValues[2], item.groupValues[3])
+                }
+                line.isNotBlank() && line.first().isWhitespace() && current != null -> more += line.trim()
+                else -> finish()
+            }
+        }
+        finish()
+        return found
+    }
+
+    private fun parseItem(box: String, rest: String): Line {
+        val mark = MARK.find(rest)
+        // Words before BooxDay's id; what follows it (Tasks' "✅ 2026-12-21") isn't the task's
+        var words = (if (mark != null) rest.substring(0, mark.range.first) else rest).trim()
+        val priority = PRIORITY.find(words)?.let { match ->
+            words = words.substring(match.range.last + 1)
+            match.groupValues[1]
+        }.orEmpty()
+        val done = when (box) { "x", "X" -> true; " " -> false; else -> null }
+        return Line(mark?.groupValues?.get(1), done, priority, normalize(words.takeUnless { it.trim() == NOT_READ }))
+    }
+
+    /**
+     * What to change in BooxDay for the note's [lines]: words and priority edited in Obsidian (the
+     * note's differs from how BooxDay [written] it), and lines without an id (new tasks, once). When the
+     * task changed in BooxDay too ([current] differs from written as well), the newer change wins
+     * (decided 2026-12-21): the note's, saved at [noteModifiedMs], when it is newer than the task's
+     * last change. That time also moves when nothing visible changed, so it is only asked then.
+     */
+    fun changes(
+        lines: List<Line>,
+        written: Map<String, TaskBox>,
+        current: Map<String, TaskBox>,
+        noteModifiedMs: Long
+    ): List<Change> = buildList {
+        // A task BooxDay made from a line has no id in the note until the next write: a task with the
+        // same words that the note doesn't list by id is that one, not a reason to make another
+        val listed = lines.mapNotNull { it.id }.toSet()
+        val unlisted = current.filterKeys { it !in listed }.values.mapNotNull { it.text }.toMutableList()
+        for (line in lines) {
+            if (line.id == null) {
+                val text = line.text ?: continue
+                if (!unlisted.remove(text)) add(Change.Add(text, line.done == true, line.priority))
+                continue
+            }
+            val was = written[line.id] ?: continue
+            val now = current[line.id] ?: continue  // deleted in BooxDay
+            fun noteWins(noteValue: Any?, writtenValue: Any?, nowValue: Any?) =
+                noteValue != writtenValue && noteValue != nowValue &&
+                    (nowValue == writtenValue || noteModifiedMs > changedAtMs(now.revision))
+            if (line.text != null && noteWins(line.text, was.text, now.text)) add(Change.SetText(line.id, line.text))
+            if (noteWins(line.priority, was.priority, now.priority)) add(Change.SetPriority(line.id, line.priority))
+        }
+    }
+
+    /** When the task last changed: its revision is "<updatedAt ms>/<sync id>". */
+    internal fun changedAtMs(revision: String): Long = revision.substringBefore('/').toLongOrNull() ?: Long.MAX_VALUE
+}

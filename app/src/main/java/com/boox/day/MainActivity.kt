@@ -320,7 +320,7 @@ class MainActivity : ComponentActivity() {
         com.boox.day.devicesync.DeviceSyncRuntime.onActivityResumed(this)
 
         // Obsidian vault (Dec 2026): boxes ticked in today's note, e.g. after Sync Obsidian, go to the tasks
-        lifecycleScope.launch(Dispatchers.IO) { com.boox.day.export.VaultTaskTicks.pullToday(applicationContext) }
+        com.boox.day.export.VaultNoteTasks.onAppInFront(applicationContext)
 
         // NOTIFICATION FIX: Detect permission changes from Android Settings
         // When user grants POST_NOTIFICATIONS outside the app (via system settings),

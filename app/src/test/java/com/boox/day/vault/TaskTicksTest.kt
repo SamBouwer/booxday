@@ -24,28 +24,29 @@ class TaskTicksTest {
     }
 
     @Test
-    fun `a box changed in Obsidian goes back, with the written revision`() {
-        val written = mapOf("a" to WrittenTick(false, "r1"), "b" to WrittenTick(false, "r2"), "c" to WrittenTick(true, "r3"))
-        val current = mapOf("a" to "r1", "b" to "r2", "c" to "r3")
-        assertEquals(mapOf("a" to WrittenTick(true, "r1")), TaskTicks.changedInObsidian(note, written, current))
+    fun `a box changed in Obsidian only goes back, with the task's current revision`() {
+        val written = mapOf("a" to TaskBox(false, "100/x"), "b" to TaskBox(false, "100/y"), "c" to TaskBox(true, "100/z"))
+        // The revisions moved on (ink laid out again): the boxes in BooxDay are as written
+        val current = mapOf("a" to TaskBox(false, "900/x"), "b" to TaskBox(false, "900/y"), "c" to TaskBox(true, "900/z"))
+        assertEquals(mapOf("a" to TaskBox(true, "900/x")), TaskTicks.changedInObsidian(note, written, current))
     }
 
     @Test
-    fun `a task changed in BooxDay since keeps BooxDay's state`() {
-        val written = mapOf("a" to WrittenTick(false, "r1"))
-        assertEquals(emptyMap<String, WrittenTick>(), TaskTicks.changedInObsidian(note, written, mapOf("a" to "r9")))
+    fun `ticked on both sides, nothing to do`() {
+        val written = mapOf("a" to TaskBox(false, "100/x"))
+        assertEquals(emptyMap<String, TaskBox>(), TaskTicks.changedInObsidian(note, written, mapOf("a" to TaskBox(true, "200/x"))))
     }
 
     @Test
     fun `tasks BooxDay never wrote, or since deleted, are left alone`() {
-        assertEquals(emptyMap<String, WrittenTick>(), TaskTicks.changedInObsidian(note, emptyMap(), mapOf("a" to "r1")))
-        assertEquals(emptyMap<String, WrittenTick>(), TaskTicks.changedInObsidian(note, mapOf("a" to WrittenTick(false, "r1")), emptyMap()))
+        assertEquals(emptyMap<String, TaskBox>(), TaskTicks.changedInObsidian(note, emptyMap(), mapOf("a" to TaskBox(false, "1/x"))))
+        assertEquals(emptyMap<String, TaskBox>(), TaskTicks.changedInObsidian(note, mapOf("a" to TaskBox(false, "1/x")), emptyMap()))
     }
 
     @Test
     fun `written ticks round-trip`() {
-        assertEquals(WrittenTick(true, "170/abc|x"), WrittenTick.parse(WrittenTick(true, "170/abc|x").serialize()))
-        assertEquals(WrittenTick(false, ""), WrittenTick.parse("0|"))
-        assertNull(WrittenTick.parse("yes"))
+        assertEquals(TaskBox(true, "170/abc|x"), TaskBox.parse(TaskBox(true, "170/abc|x").serialize()))
+        assertEquals(TaskBox(false, ""), TaskBox.parse("0|"))
+        assertNull(TaskBox.parse("yes"))
     }
 }

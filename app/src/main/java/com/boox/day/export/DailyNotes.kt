@@ -128,8 +128,9 @@ object DailyNotes {
         val tree = DailyNoteWriter.chosenFolder(context) ?: throw VaultNotUsable("choose the vault folder first")
         val path = vault.notePath(loaded.date) ?: throw VaultNotUsable("the note path in Preferences can't be used")
         val files = SafVault(context, tree)
-        // Boxes ticked in Obsidian go to the tasks first, so this write keeps them (VaultTaskTicks)
-        val digest = if (VaultTaskTicks.pull(context, loaded.date, runCatching { files.readText(path) }.getOrNull())) {
+        // Boxes ticked in Obsidian go to the tasks first, so this write keeps them (VaultNoteTasks)
+        val current = runCatching { files.readWithModified(path) }.getOrNull()
+        val digest = if (VaultNoteTasks.pull(context, loaded.date, current?.first, current?.second ?: 0L)) {
             DayDigestLoader(context).load(loaded.date, withMemoText = true, withFullTaskText = true, withWidgetRevision = true)
         } else loaded
         // Pictures only for a note there is (or will be): none for a day BooxDay leaves alone
@@ -157,7 +158,7 @@ object DailyNotes {
             if (DailyNoteMarkdown.isEmpty(block)) DailyNoteMarkdown.withoutBlock(update.note)
             else DailyNoteMarkdown.merge(update.note, block, frontMatter = "")
         }
-        VaultTaskTicks.remember(context, digest)
+        VaultNoteTasks.remember(context, digest)
         return path.joinToString("/")
     }
 

@@ -41,13 +41,36 @@ Each memo page's bullets under Notes are one group whose first line ends in a hi
 comment `%%booxday:<pageId>%%`. On a re-read the group is replaced in place. Lines outside the
 group, and groups whose marker the user removed, are never touched. A page with no text yet writes nothing.
 
-## Tasks ticked in Obsidian (added 2026-12-21, part of phase 9; not working yet)
+## Two-way sync, phase 9 (decided 2026-12-21)
 
-In vault mode each task line in BooxDay's block ends in a hidden `%%booxday-task:<id>%%`. BooxDay keeps how
-it wrote each box (with the task's revision); a box that reads otherwise in the note was changed in Obsidian
-and goes back to the task through the widget's tick path (so Task Sync hears of it), before every vault write
-and when BooxDay comes to the front. If the task also changed in BooxDay since that write, BooxDay wins.
-Task text edited in Obsidian is not taken back; only the box.
+Decisions (interview 2026-12-21):
+
+| # | Item | Obsidian → BooxDay |
+|---|---|---|
+| T | Tasks in BooxDay's block | Ticks, edited text, and new `- [ ]` lines typed in the Tasks list become BooxDay tasks. A deleted line is **not** a delete: the task comes back at the next write. |
+| M | Meetings section | **Full calendar sync**: new, edited and deleted lines create, change and delete events in the connected calendar. |
+| N | Memo page text (owned Notes group) | An edited group **corrects the page's recognised text** (search and later writes); the ink is unchanged. |
+| C | Changed on both sides since the last write | **Newest wins**: the note file's modified time against the item's own last change. |
+
+How:
+
+- Every item BooxDay writes carries a hidden id (`%%booxday-task:<id>%%`, `%%booxday-event:<id>%%`, the existing
+  `%%booxday:<pageId> <hash>%%`). BooxDay keeps what it last wrote for each item (state, text, the item's
+  revision), per day, on the tablet. A difference between that and the note is an Obsidian edit.
+- The note is read before every vault write (so an edit is never written over) and whenever BooxDay comes to the
+  front. After Sync Obsidian it is read again a few times over the next minute, as LiveSync's replication goes on
+  after Advanced URI has returned (the likely reason a tick didn't arrive on 2026-12-21).
+- New lines get their id at the next write; until then a created item is remembered by its line, so a second
+  read doesn't create it twice.
+
+Steps (each tested on the Note Air before the next):
+
+- 9a: task ticks working: done 2026-12-21, round trip confirmed on the Note Air and laptop. Not by clock: a task's
+  update time also moves when nothing visible changes (its ink laid out again), so a box is taken from the note
+  when BooxDay's box is still as written; ticked on both sides, they agree. Re-reads for a minute after Sync Obsidian.
+- 9b: task text edits and new tasks.
+- 9c: memo text corrections.
+- 9d: meetings to the calendar (new, edited, deleted lines); which calendar gets new events is still to decide.
 
 ## Progress
 
@@ -62,11 +85,13 @@ Task text edited in Obsidian is not taken back; only the box.
   template, with one-tap fixes; done, live-tested on the Note Air 2026-12-21
 - [x] Phase 6: sync modes + "Sync now": Obsidian Sync / LiveSync via Advanced URI, return screen, status line,
   auto after Write Today's Note and export; one-way (BooxDay → vault) confirmed on the Note Air and laptop 2026-12-21
-- [ ] Phase 7: BYOK OpenAI-compatible AI endpoint
+- [x] Phase 7: BYOK OpenAI-compatible AI endpoint: AI Provider card (OpenRouter or own https endpoint, key
+  encrypted, model for every job + per job with BooxDay's models as suggestions); handwriting recognition
+  confirmed on the Note Air 2026-12-21
 - [ ] Phase 8: upstream issue + PRs
-- [ ] Phase 9: two-way sync (vault → BooxDay) for everything BooxDay writes: task boxes and text, events,
-  memo text; added 2026-12-21. Starting point: the task-tick code below (built, not working yet: a box ticked
-  in Obsidian did not reach BooxDay after Sync Obsidian Now)
+- [ ] Phase 9: two-way sync (vault → BooxDay) for tasks, meetings and memo text; added 2026-12-21, steps 9a–9d
+  below. Starting point: the task-tick code (built, not working yet: a box ticked in Obsidian did not reach
+  BooxDay after Sync Obsidian Now)
 
 ## Phases
 
@@ -102,6 +127,6 @@ Task text edited in Obsidian is not taken back; only the box.
   LiveSync renames it.
 - Obsidian Sync only runs while Obsidian is open. "Sync now" opens it; nothing syncs in the background.
 - SAF performance with a deep Periodic Notes tree: cache the resolved folder document IDs per month.
-- Add-only events duplicate lines when an event is renamed (accepted in D4).
+- Add-only events duplicate lines when an event is renamed (accepted in D4; phase 9d replaces add-only).
 - Some OpenAI-compatible endpoints don't support structured outputs/JSON schema. Detect the failure and
   surface it, rather than silently falling back to OpenRouter.

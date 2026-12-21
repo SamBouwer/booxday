@@ -28,6 +28,15 @@ class SafVault(private val context: Context, private val tree: Uri) {
 
     fun exists(path: List<String>): Boolean = find(path) != null
 
+    /** The file's text and when it was last saved (ms), or null when there is no such file. */
+    fun readWithModified(path: List<String>): Pair<String, Long>? =
+        find(path)?.let { file ->
+            val text = (resolver.openInputStream(file) ?: error("Could not read ${path.last()}")).use { it.readBytes().decodeToString() }
+            val modified = resolver.query(file, arrayOf(DocumentsContract.Document.COLUMN_LAST_MODIFIED), null, null, null)
+                ?.use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null } ?: 0L
+            text to modified
+        }
+
     /**
      * The file at [path], or null. A remembered folder that has gone can list as empty rather than
      * fail, so "not found" is only believed after looking the folders up again.

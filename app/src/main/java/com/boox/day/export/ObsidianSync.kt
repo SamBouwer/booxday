@@ -60,6 +60,9 @@ object ObsidianSync {
         if (settingsIfOn(context) != null) syncNow(context)
     }
 
+    /** When Obsidian was last asked to sync (0: never). */
+    fun askedAtMs(context: Context): Long = prefs(context).getLong(KEY_ASKED, 0L)
+
     /** Advanced URI opened [ObsidianSyncTrigger.RETURN_LINK]: LiveSync's command has been started. */
     fun reportedBack(context: Context) {
         prefs(context).edit().putLong(KEY_BACK, System.currentTimeMillis()).apply()
