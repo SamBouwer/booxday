@@ -105,6 +105,28 @@ fun VaultNoteSetting() {
             fontSize = EInkTheme.Typography.bodySmall,
             color = EInkTheme.Colors.darkGray
         )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Memo pictures for Obsidian's dark theme too",
+                fontSize = EInkTheme.Typography.bodyMedium,
+                color = EInkTheme.Colors.darkGray,
+                modifier = Modifier.weight(1f)
+            )
+            EInkToggle(checked = settings.darkPictures, onCheckedChange = { change(settings.copy(darkPictures = it)) })
+        }
+        if (settings.darkPictures) {
+            Text(
+                text = "Each page is saved twice, as written and inverted (white on black), and the note shows both. " +
+                    "To see only the one for your theme, turn on the CSS snippet \"booxday-pictures\" in Obsidian " +
+                    "under Settings > Appearance > CSS snippets. BooxDay puts it in the vault's .obsidian/snippets folder.",
+                fontSize = EInkTheme.Typography.bodySmall,
+                color = EInkTheme.Colors.darkGray
+            )
+        }
     }
 }
 

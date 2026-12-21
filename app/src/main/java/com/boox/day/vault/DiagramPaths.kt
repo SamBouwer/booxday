@@ -31,6 +31,6 @@ object DiagramPaths {
      * changes. The page's id (not its number) keeps the name when pages are moved or deleted, and
      * makes it unique in the vault, which `![[name]]` embeds need.
      */
-    fun memoPictureName(date: LocalDate, pageId: String): String =
-        "$date Memo ${sanitize(pageId).take(8)}.png"
+    fun memoPictureName(date: LocalDate, pageId: String, dark: Boolean = false): String =
+        "$date Memo ${sanitize(pageId).take(8)}${if (dark) " dark" else ""}.png"
 }

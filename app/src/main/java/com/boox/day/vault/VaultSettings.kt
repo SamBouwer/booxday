@@ -34,6 +34,8 @@ data class VaultSettings(
     val templatePath: String = "",
     /** Background writes may make a missing note (from the template). Off: they wait for the user. */
     val autoCreateNotes: Boolean = false,
+    /** Memo pictures also inverted, for Obsidian's dark theme ([PagePicture]). */
+    val darkPictures: Boolean = false,
     val syncMode: SyncMode = SyncMode.MANUAL,
     /** The vault's name in Obsidian, for obsidian:// links; blank means the picked folder's name. */
     val vaultName: String = "",
@@ -115,6 +117,7 @@ object VaultSettingsStore {
             notesHeading = p.getString("notes_heading", null) ?: d.notesHeading,
             templatePath = p.getString("template_path", null) ?: d.templatePath,
             autoCreateNotes = p.getBoolean("auto_create", d.autoCreateNotes),
+            darkPictures = p.getBoolean("dark_pictures", d.darkPictures),
             syncMode = p.getString("sync_mode", null)
                 ?.let { name -> SyncMode.entries.firstOrNull { it.name == name } } ?: d.syncMode,
             vaultName = p.getString("vault_name", null) ?: d.vaultName,
@@ -130,6 +133,7 @@ object VaultSettingsStore {
             .putString("notes_heading", settings.notesHeading)
             .putString("template_path", settings.templatePath)
             .putBoolean("auto_create", settings.autoCreateNotes)
+            .putBoolean("dark_pictures", settings.darkPictures)
             .putString("sync_mode", settings.syncMode.name)
             .putString("vault_name", settings.vaultName)
             .putString("livesync_command", settings.liveSyncCommandId)

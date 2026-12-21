@@ -46,8 +46,9 @@ group, and groups whose marker the user removed, are never touched. A page with 
 - [x] Phase 2: vault-mode daily note: done, live-tested on the Note Air 2026-12-21
 - [x] Phase 3: Templater note creation: done, live-tested on the Note Air 2026-12-21
 - [x] Phase 4: memo page pictures: automatic, one file per page rewritten only when it changed, embedded
-  first in the page's Notes group (decided 2026-12-21, replaces the explicit "Save as diagram" button); done,
-  live-tested on the Note Air 2026-12-21
+  first in the page's Notes group (decided 2026-12-21, replaces the explicit "Save as diagram" button);
+  cropped to the writing, optional inverted copy for the dark theme + CSS snippet; done, live-tested on the
+  Note Air and in Obsidian (tablet and laptop) 2026-12-21
 - [ ] Phase 5: vault health check
 - [ ] Phase 6: sync modes + "Sync now"
 - [ ] Phase 7: BYOK OpenAI-compatible AI endpoint

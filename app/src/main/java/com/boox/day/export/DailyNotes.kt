@@ -130,7 +130,7 @@ object DailyNotes {
         val files = SafVault(context, tree)
         // Pictures only for a note there is (or will be): none for a day BooxDay leaves alone
         val pictures = if (createMissing || vault.autoCreateNotes || files.exists(path)) {
-            VaultPagePictures.update(context, files, digest)
+            VaultPagePictures.update(context, files, digest, dark = vault.darkPictures)
         } else throw NoteNotInVault(path.joinToString("/"))
         files.write(path) { existing ->
             val note = existing

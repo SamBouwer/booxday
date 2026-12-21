@@ -5,6 +5,7 @@ import com.boox.day.today.DigestEvent
 import com.boox.day.today.DigestMemoPage
 import com.boox.day.today.DigestTask
 import com.boox.day.vault.MeetingEntry
+import com.boox.day.vault.PagePicture
 import com.boox.day.vault.VaultSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -141,7 +142,7 @@ class VaultPagePicturesNoteTest {
     @Test
     fun `a page not read yet shows its picture, and its text joins it once read`() {
         val unread = DayDigest(day, emptyList(), emptyList(), 0, memoPages = listOf(DigestMemoPage("p1", null, hasInk = true)))
-        val pictures = mapOf("p1" to "2026-12-21 Memo p1.png")
+        val pictures = mapOf("p1" to PagePicture("2026-12-21 Memo p1.png"))
 
         val first = VaultDailyNote.update(note, unread, settings, pictures = pictures)
         assertEquals(setOf("p1"), first.pagesInNotes)
@@ -155,8 +156,22 @@ class VaultPagePicturesNoteTest {
     @Test
     fun `BooxDay's part then has no 'not read yet' line`() {
         val unread = DayDigest(day, emptyList(), emptyList(), 0, memoPages = listOf(DigestMemoPage("p1", null, hasInk = true)))
-        val update = VaultDailyNote.update(note, unread, settings, pictures = mapOf("p1" to "x.png"))
+        val update = VaultDailyNote.update(note, unread, settings, pictures = mapOf("p1" to PagePicture("x.png")))
         val block = DailyNoteMarkdown.block(unread, use24Hour = true, inVault = true, pagesInNotes = update.pagesInNotes)
         assertTrue(DailyNoteMarkdown.isEmpty(block))
+    }
+}
+
+/** With dark pictures on (Dec 2026): both pictures in one bullet, each marked with its theme. */
+class DarkPicturesNoteTest {
+
+    @Test
+    fun `the page's bullet embeds both pictures`() {
+        val page = DigestMemoPage("p1", "Ideas", hasInk = true)
+        assertEquals(
+            listOf("- ![[a.png|light]] ![[a dark.png|dark]]", "- Ideas"),
+            VaultDailyNote.bulletsOf(page, PagePicture("a.png", "a dark.png"))
+        )
+        assertEquals(listOf("- ![[a.png]]", "- Ideas"), VaultDailyNote.bulletsOf(page, PagePicture("a.png")))
     }
 }

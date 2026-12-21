@@ -4,6 +4,7 @@ import com.boox.day.today.DayDigest
 import com.boox.day.today.DigestEvent
 import com.boox.day.today.DigestMemoPage
 import com.boox.day.vault.MeetingEntry
+import com.boox.day.vault.PagePicture
 import com.boox.day.vault.SectionHeading
 import com.boox.day.vault.VaultSettings
 import com.boox.day.vault.addMissingMeetings
@@ -30,13 +31,13 @@ object VaultDailyNote {
     /** The note with its sections brought up to date, and what is in them (so BooxDay's part leaves it out). */
     data class Update(val note: String, val eventsInMeetings: Set<String>, val pagesInNotes: Set<String>)
 
-    /** [pictures]: page id to the file name of the page's picture in the vault ([VaultPagePictures]). */
+    /** [pictures]: page id to the page's picture in the vault ([VaultPagePictures]). */
     fun update(
         note: String,
         digest: DayDigest,
         settings: VaultSettings,
         zone: ZoneId = ZoneId.systemDefault(),
-        pictures: Map<String, String> = emptyMap()
+        pictures: Map<String, PagePicture> = emptyMap()
     ): Update {
         var text = note
 
@@ -89,9 +90,9 @@ object VaultDailyNote {
         return MeetingEntry(startText, endText, title)
     }
 
-    /** The page's [picture] (its file name, when there is one) and its text and text boxes as bullets, one per line. */
-    internal fun bulletsOf(page: DigestMemoPage, picture: String? = null): List<String> =
-        listOfNotNull(picture?.let { "- ![[$it]]" }) +
+    /** The page's [picture] (when there is one) and its text and text boxes as bullets, one per line. */
+    internal fun bulletsOf(page: DigestMemoPage, picture: PagePicture? = null): List<String> =
+        listOfNotNull(picture?.let { "- ${it.embed()}" }) +
             (listOfNotNull(page.text) + page.textBoxes)
                 .flatMap { it.lines() }
                 .map { it.trim().removePrefix("- ").removePrefix("* ").removePrefix("• ").trim() }

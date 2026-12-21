@@ -6,6 +6,8 @@ import com.boox.day.diagnostics.Log
 import com.boox.day.io.ExportEngine
 import com.boox.day.today.DayDigest
 import com.boox.day.vault.DiagramPaths
+import com.boox.day.vault.PagePicture
+import com.boox.day.vault.PictureMath
 import com.boox.day.vault.SafVault
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
@@ -13,31 +15,43 @@ import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Pictures of the day's memo pages in the vault (Dec 2026), for the daily note to show the
- * handwriting itself ([VaultDailyNote]). One file per page ([DiagramPaths.memoPictureName]), written
- * over only when the picture changed: each page is drawn, and its PNG is compared with the last one
- * written (by hash, kept on this tablet), so an unchanged page sends nothing new to the vault's sync.
+ * handwriting itself ([VaultDailyNote]): the writing on plain white, cut to what is written (with a
+ * margin), and with [dark] also inverted for Obsidian's dark theme ([PagePicture]).
+ *
+ * One file per page and theme ([DiagramPaths.memoPictureName]), written over only when the picture
+ * changed: each page is drawn, and its PNG is compared with the last one written (by hash, kept on
+ * this tablet), so an unchanged page sends nothing new to the vault's sync.
  */
 object VaultPagePictures {
     private const val TAG = "VaultPagePictures"
     private const val PREFS = "vault_page_pictures"
+    private const val MARGIN = 24
 
-    /** Writes the pictures that changed; the page ids with a picture in the vault, to their file names. */
-    suspend fun update(context: Context, files: SafVault, digest: DayDigest): Map<String, String> {
+    /** Writes the pictures that changed; the page ids with a picture in the vault, to their pictures. */
+    suspend fun update(context: Context, files: SafVault, digest: DayDigest, dark: Boolean): Map<String, PagePicture> {
         val engine = ExportEngine(context)
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val names = mutableMapOf<String, String>()
+        val folder = DiagramPaths.folder(digest.date)
+
+        fun writeIfChanged(key: String, name: String, png: ByteArray) {
+            val hash = sha256(png)
+            if (prefs.getString(key, null) == hash && files.exists(folder + name)) return
+            files.writeBytes(folder + name, png, "image/png")
+            prefs.edit().putString(key, hash).apply()
+            Log.i(TAG, "Wrote ${(folder + name).joinToString("/")}")
+        }
+
+        val pictures = mutableMapOf<String, PagePicture>()
         digest.memoPages.filter { it.hasInk || it.hasPicture }.forEach { page ->
-            val name = DiagramPaths.memoPictureName(digest.date, page.pageId)
-            val path = DiagramPaths.folder(digest.date) + name
             try {
-                val png = render(engine, page.pageId) ?: return@forEach
-                val hash = sha256(png)
-                if (prefs.getString(page.pageId, null) != hash || !files.exists(path)) {
-                    files.writeBytes(path, png, "image/png")
-                    prefs.edit().putString(page.pageId, hash).apply()
-                    Log.i(TAG, "Wrote ${path.joinToString("/")}")
+                val (light, inverted) = render(engine, page.pageId, dark) ?: return@forEach
+                val lightName = DiagramPaths.memoPictureName(digest.date, page.pageId)
+                writeIfChanged(page.pageId, lightName, light)
+                val darkName = inverted?.let {
+                    DiagramPaths.memoPictureName(digest.date, page.pageId, dark = true)
+                        .also { name -> writeIfChanged("${page.pageId} dark", name, it) }
                 }
-                names[page.pageId] = name
+                pictures[page.pageId] = PagePicture(lightName, darkName)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -45,17 +59,51 @@ object VaultPagePictures {
                 Log.w(TAG, "No picture of page ${page.pageId}: ${e.message}")
             }
         }
-        return names
+        if (dark && pictures.isNotEmpty()) writeSnippet(files)
+        return pictures
     }
 
-    private suspend fun render(engine: ExportEngine, pageId: String): ByteArray? {
-        val bitmap = engine.renderBitmapForPage(pageId) ?: return null
+    /** The page's picture as PNG, cut to the writing, and inverted too when [dark]; null for a blank page. */
+    private suspend fun render(engine: ExportEngine, pageId: String, dark: Boolean): Pair<ByteArray, ByteArray?>? {
+        val page = engine.renderBitmapForPage(pageId, withPaper = false) ?: return null
+        try {
+            val pixels = IntArray(page.width * page.height).also { page.getPixels(it, 0, page.width, 0, 0, page.width, page.height) }
+            val ink = PictureMath.inkBounds(pixels, page.width, page.height) ?: return null
+            val (left, top, right, bottom) = PictureMath.withMargin(ink, page.width, page.height, MARGIN).toList()
+            val width = right - left
+            val height = bottom - top
+            val cut = IntArray(width * height)
+            for (y in 0 until height) System.arraycopy(pixels, (top + y) * page.width + left, cut, y * width, width)
+            return png(cut, width, height) to (if (dark) png(PictureMath.invert(cut), width, height) else null)
+        } finally {
+            page.recycle()
+        }
+    }
+
+    private fun png(pixels: IntArray, width: Int, height: Int): ByteArray {
+        val bitmap = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
         return try {
             ByteArrayOutputStream().also { out ->
                 check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) { "Picture not made" }
             }.toByteArray()
         } finally {
             bitmap.recycle()
+        }
+    }
+
+    /**
+     * The CSS snippet that shows each picture in its own theme, in the vault's Obsidian folder (only a
+     * vault that has one: nothing is made for a folder Obsidian hasn't opened). Written when missing
+     * or changed; the user turns it on in Obsidian.
+     */
+    private fun writeSnippet(files: SafVault) {
+        try {
+            if (!files.exists(PagePicture.SNIPPET_PATH.take(1))) return
+            if (files.readText(PagePicture.SNIPPET_PATH) == PagePicture.DARK_SNIPPET) return
+            files.writeBytes(PagePicture.SNIPPET_PATH, PagePicture.DARK_SNIPPET.toByteArray(), "text/css")
+            Log.i(TAG, "Wrote ${PagePicture.SNIPPET_PATH.joinToString("/")}")
+        } catch (e: Exception) {
+            Log.w(TAG, "CSS snippet not written: ${e.message}")
         }
     }
 
