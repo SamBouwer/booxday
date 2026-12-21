@@ -112,6 +112,7 @@ fun DailyNotesSetting() {
                         status = "Writing…"
                         scope.launch {
                             status = runCatching { DailyNotes.writeNote(context, LocalDate.now(), createMissing = true) }
+                                .onSuccess { ObsidianSync.afterExplicitWrite(context) }
                                 .fold({ "Saved $it" }, { "Not saved: ${it.message ?: "the folder can't be written to"}" })
                         }
                     },

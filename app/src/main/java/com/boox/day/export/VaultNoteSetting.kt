@@ -13,6 +13,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,8 +28,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.boox.day.ui.components.EInkToggle
 import com.boox.day.ui.components.EinkSecondaryButton
+import com.boox.day.ui.components.RadioOption
 import com.boox.day.ui.theme.EInkTheme
 import com.boox.day.vault.SafVault
+import com.boox.day.vault.SyncMode
 import com.boox.day.vault.VaultHealth
 import com.boox.day.vault.VaultProblem
 import com.boox.day.vault.VaultScanner
@@ -136,8 +139,73 @@ fun VaultNoteSetting() {
                 color = EInkTheme.Colors.darkGray
             )
         }
+        VaultSync(settings, ::change)
         VaultCheck(settings, ::change)
     }
+}
+
+/**
+ * How the vault is synced after BooxDay writes to it (Dec 2026, [ObsidianSync]): the mode, what it
+ * needs, when it last ran, and "Sync Obsidian Now".
+ */
+@Composable
+private fun VaultSync(settings: VaultSettings, change: (VaultSettings) -> Unit) {
+    val context = LocalContext.current
+    // Read again when BooxDay comes back from Obsidian
+    var resumed by remember { mutableStateOf(0) }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) resumed++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    Text(text = "Sync", fontSize = EInkTheme.Typography.bodyMedium, fontWeight = FontWeight.Medium, color = EInkTheme.Colors.darkGray)
+    listOf(
+        SyncMode.MANUAL to "Not from BooxDay (another app syncs the folder)",
+        SyncMode.OBSIDIAN_SYNC to "Obsidian Sync",
+        SyncMode.LIVESYNC to "Self-hosted LiveSync"
+    ).forEach { (mode, label) ->
+        RadioOption(label = label, isSelected = settings.syncMode == mode, onClick = { change(settings.copy(syncMode = mode)) })
+    }
+    if (settings.syncMode == SyncMode.MANUAL) return
+
+    val folderName = ObsidianSync.vaultName(context, settings.copy(vaultName = ""))
+    Field("Vault name in Obsidian", settings.vaultName, folderName.ifEmpty { "My vault" }) {
+        change(settings.copy(vaultName = it))
+    }
+    if (settings.syncMode == SyncMode.LIVESYNC) {
+        Field("LiveSync command", settings.liveSyncCommandId, VaultSettings.DEFAULT_LIVESYNC_COMMAND) {
+            change(settings.copy(liveSyncCommandId = it))
+        }
+    }
+    Text(
+        text = when (settings.syncMode) {
+            SyncMode.LIVESYNC -> "BooxDay opens Obsidian, which runs LiveSync's \"Sync now\" and comes back to BooxDay. " +
+                "Needs the Advanced URI plugin in Obsidian."
+            else -> "BooxDay opens Obsidian, and Obsidian Sync sends the changes while it is open."
+        } + " This happens after Write Today's Note and Markdown export, and with Sync Obsidian Now; not after the " +
+            "updates BooxDay makes on its own.",
+        fontSize = EInkTheme.Typography.bodySmall,
+        color = EInkTheme.Colors.darkGray
+    )
+    val use24Hour = com.boox.day.data.datastore.GlobalAppSettings.current.timeFormat ==
+        com.boox.day.data.datastore.AppSettings.TimeFormat.TwentyFourHour
+    Text(
+        text = resumed.let { ObsidianSync.statusText(context, settings.syncMode, use24Hour) },
+        fontSize = EInkTheme.Typography.bodySmall,
+        color = EInkTheme.Colors.primary
+    )
+    EinkSecondaryButton(
+        text = "Sync Obsidian Now",
+        onClick = {
+            ObsidianSync.syncNow(context)
+            resumed++
+        },
+        modifier = Modifier.fillMaxWidth()
+    )
 }
 
 /**

@@ -135,6 +135,26 @@
             </intent-filter>
         </activity>
 
+        <!-- Sync Obsidian (Dec 2026): Obsidian's Advanced URI plugin opens booxday-obsidian://synced
+             once LiveSync's sync command has run. Its own scheme and screen, like the one above. -->
+        <activity
+            android:name=".ObsidianSyncedActivity"
+            android:exported="true"
+            android:noHistory="true"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.Inka">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:scheme="booxday-obsidian"
+                    android:host="synced" />
+            </intent-filter>
+        </activity>
+
         <!-- Read-only tasks feed for launchers and other apps (see share/TasksFeedProvider.kt). -->
         <provider
             android:name="com.boox.day.share.TasksFeedProvider"

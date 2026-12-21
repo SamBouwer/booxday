@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -52,6 +53,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.navigation.NavController
 import com.boox.day.R
+import com.boox.day.export.ObsidianSync
 import com.boox.day.data.AppRepository
 import com.boox.day.data.datastore.BUTTON_SIZE
 import com.boox.day.editor.DrawCanvas
@@ -212,6 +214,7 @@ fun ToolbarMenu(
     val scope = remember { CoroutineScope(Dispatchers.IO) }
     val snackManager = LocalSnackContext.current
     val appRepository = remember { AppRepository(context) }
+    val syncObsidian = remember { ObsidianSync.settingsIfOn(context) != null }
 
     var showExportDialog by remember { mutableStateOf(false) }
 
@@ -445,6 +448,14 @@ fun ToolbarMenu(
                         ) {
                             onScreenRefresh()
                             onClose()
+                        }
+
+                        // Dec 2026: opens Obsidian to sync the vault, when a sync mode is chosen
+                        if (syncObsidian) {
+                            MenuItem(label = "Sync Obsidian", icon = Icons.Default.Sync) {
+                                ObsidianSync.syncNow(context)
+                                onClose()
+                            }
                         }
 
                         DividerCentered()

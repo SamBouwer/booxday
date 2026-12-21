@@ -77,6 +77,8 @@ object MarkdownExport {
         }
         if (names.isEmpty()) return@withContext ExportOutcome.Empty(ExportOutcome.emptyMessage(target))
         val where = ExportFolders.label(app, com.boox.day.io.ExportKind.MARKDOWN)
+        // Dec 2026: an export into the vault is a write the user asked for, so Obsidian syncs it
+        if (vault != null) withContext(Dispatchers.Main) { ObsidianSync.afterExplicitWrite(app) }
         val what = names.singleOrNull() ?: "${names.size} notes"
         // Nothing to pass to Share: a note and its pictures belong together in their folder
         ExportOutcome.Saved(emptyList(), "text/markdown", "Saved $what to $where")

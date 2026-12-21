@@ -20,7 +20,7 @@ Port obsidian-calendar-memo's vault features into BooxDay's existing daily-notes
 | D8 | Sync modes | Manual only / Obsidian Sync / Self-hosted LiveSync. |
 | D9 | LiveSync trigger | Advanced URI: `obsidian://adv-uri?vault=<name>&commandid=obsidian-livesync%3Alivesync-replicate` (needs the Advanced URI plugin; `adv-uri` is the current host, confirmed on the user's install). No `filepath`, so no note is opened. |
 | D10 | When to sync | "Sync now" button, plus automatically **after explicit writes** (Write Today's Note, Save as diagram) — never after the silent background updates. |
-| D11 | Return | Advanced URI `x-success=booxday://obsidian-synced` brings BooxDay back (LiveSync mode). Obsidian Sync mode: user switches back. |
+| D11 | Return | Advanced URI `x-success=booxday-obsidian://synced` brings BooxDay back (LiveSync mode). Obsidian Sync mode: user switches back. |
 
 ## Sync modes
 
@@ -31,8 +31,9 @@ Port obsidian-calendar-memo's vault features into BooxDay's existing daily-notes
 | Self-hosted LiveSync | Advanced URI replicate command with `x-success` back to BooxDay. | Same launch. |
 
 Vault name defaults to the picked folder's display name, with an override field in Settings.
-Manifest needs `<queries><package android:name="md.obsidian"/></queries>` to detect whether Obsidian is installed,
-and an intent filter for `booxday://obsidian-synced`.
+No `<queries>` entry: opening the link and catching "no app for it" tells whether Obsidian is installed.
+The return link `booxday-obsidian://synced` has its own scheme and small screen (`ObsidianSyncedActivity`),
+as MainActivity's standard launch mode would start a second main screen inside Obsidian's task.
 
 ## Owned memo bullets (D5)
 
