@@ -1,5 +1,7 @@
 package com.boox.day.vault
 
+import com.boox.day.export.DailyNoteMarkdown
+
 /**
  * Finding a section of the user's daily note by its heading (Dec 2026, from obsidian-calendar-memo).
  * People write headings differently, so the match ignores what doesn't change the meaning:
@@ -36,9 +38,15 @@ object SectionHeading {
         return text.lowercase() == target
     }
 
-    /** True when [line] ends a section: any heading, or a `---` rule. */
-    fun isSectionBoundary(line: String): Boolean =
-        line.trim() == "---" || headingText(line) != null
+    /**
+     * True when [line] ends a section: any heading, a `---` rule, or the start or end of BooxDay's own
+     * part of the note (so lines added at the end of a section never land inside that part).
+     */
+    fun isSectionBoundary(line: String): Boolean {
+        val trimmed = line.trim()
+        return trimmed == "---" || trimmed == DailyNoteMarkdown.START || trimmed == DailyNoteMarkdown.END ||
+            headingText(line) != null
+    }
 
     /**
      * The lines under [heading] in [lines], as `[start, end)`: from the line after the heading to

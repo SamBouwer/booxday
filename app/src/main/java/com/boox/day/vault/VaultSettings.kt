@@ -58,6 +58,23 @@ data class VaultSettings(
     fun defaultNoteScaffold(): String =
         "${SectionHeading.asHeading(meetingsHeading)}\n\n${SectionHeading.asHeading(notesHeading)}\n"
 
+    /**
+     * A new note for [date] (Dec 2026): [template] (the template file's text, null for none) filled
+     * in by [TemplaterRenderer], with the Meetings and Notes headings added at the end when the
+     * template doesn't have them, so BooxDay's events and memo text have their place.
+     */
+    fun newNote(date: LocalDate, template: String?): String {
+        val title = notePath(date)?.last()?.removeSuffix(".md") ?: date.toString()
+        val rendered = template?.let { TemplaterRenderer.render(it, date, title) }
+        if (rendered.isNullOrBlank()) return defaultNoteScaffold()
+        val lines = rendered.lines()
+        val missing = listOf(meetingsHeading, notesHeading)
+            .filter { heading -> lines.none { SectionHeading.matches(it, heading) } }
+            .map { SectionHeading.asHeading(it) }
+        if (missing.isEmpty()) return rendered
+        return rendered.trimEnd() + "\n\n" + missing.joinToString("\n\n") + "\n"
+    }
+
     companion object {
         /** The Periodic Notes layout: Periodic Notes/Daily Notes/2026/12 - December/2026-12-21.md */
         const val DEFAULT_TEMPLATE = "Periodic Notes/Daily Notes/{year}/{monthFolder}/{isoDate}.md"

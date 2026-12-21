@@ -111,7 +111,7 @@ fun DailyNotesSetting() {
                     onClick = {
                         status = "Writing…"
                         scope.launch {
-                            status = runCatching { DailyNotes.writeNote(context, LocalDate.now()) }
+                            status = runCatching { DailyNotes.writeNote(context, LocalDate.now(), createMissing = true) }
                                 .fold({ "Saved $it" }, { "Not saved: ${it.message ?: "the folder can't be written to"}" })
                         }
                     },
@@ -121,6 +121,8 @@ fun DailyNotesSetting() {
             status?.let {
                 Text(text = it, fontSize = EInkTheme.Typography.bodySmall, color = EInkTheme.Colors.darkGray)
             }
+            // Dec 2026: a vault is reached through the picked folder only
+            if (hasChosenFolder) VaultNoteSetting()
         }
     }
 }

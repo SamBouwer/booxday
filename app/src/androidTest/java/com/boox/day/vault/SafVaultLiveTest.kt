@@ -93,6 +93,36 @@ class SafVaultLiveTest {
         assertEquals("two", vault.readText(path))
     }
 
+    @Test
+    fun makesANewNoteFromTheTemplate() {
+        // The template given as `vaultNoteTemplate` (read only), or none
+        val template = args.getString("vaultNoteTemplate")?.replace("%20", " ") ?: ""
+        val settings = VaultSettings(enabled = true, folderTemplate = "$TEST_FOLDER/{isoDate}.md", templatePath = template)
+        val date = LocalDate.of(2026, 12, 22)
+        val digest = com.boox.day.today.DayDigest(date, emptyList(), emptyList(), 0)
+
+        kotlinx.coroutines.runBlocking {
+            com.boox.day.export.DailyNotes.writeVaultNote(context, digest, settings, use24Hour = true, createMissing = true)
+        }
+
+        val note = vault.readText(settings.notePath(date)!!)
+        Log.i(TAG, "new note from '$template':\n$note")
+        val expected = settings.newNote(date, settings.templateFile()?.let { vault.readText(it) })
+        assertEquals(expected, note)
+        assertTrue(note!!.contains("# 👥 Meetings") && note.contains("# 📝 Notes"))
+    }
+
+    @Test
+    fun findsFoldersAndFilesWhateverTheirCase() {
+        vault.write(listOf(TEST_FOLDER, "Daily notes", "note.md")) { "one" }
+
+        // "Daily Notes" is the same folder on shared storage: no "Daily Notes (1)" beside it
+        assertEquals("one", vault.readText(listOf(TEST_FOLDER, "Daily Notes", "Note.md")))
+        vault.write(listOf(TEST_FOLDER, "Daily Notes", "note.md")) { existing -> assertEquals("one", existing); "two" }
+        assertEquals(listOf("Daily notes"), childNames(listOf(TEST_FOLDER)))
+        assertEquals("two", vault.readText(listOf(TEST_FOLDER, "Daily notes", "note.md")))
+    }
+
     private fun <T> timed(what: String, block: () -> T): T {
         val start = System.nanoTime()
         return block().also { Log.i(TAG, "$what: ${(System.nanoTime() - start) / 1_000_000} ms") }

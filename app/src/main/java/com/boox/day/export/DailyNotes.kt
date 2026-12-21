@@ -14,7 +14,11 @@ import com.boox.day.data.datastore.AppSettings
 import com.boox.day.ocr.IndexingStatus
 import com.boox.day.sleepscreen.SleepAgenda
 import com.boox.day.today.DayDataWatcher
+import com.boox.day.today.DayDigest
 import com.boox.day.today.DayDigestLoader
+import com.boox.day.vault.SafVault
+import com.boox.day.vault.VaultSettings
+import com.boox.day.vault.VaultSettingsStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -67,11 +71,27 @@ object DailyNotes {
         }
     }
 
-    /** Writes the note of [date] now. Blocking work on IO; returns the file name, or throws. */
-    suspend fun writeNote(context: Context, date: LocalDate): String = withContext(Dispatchers.IO) {
+    /**
+     * Writes the note of [date] now. Blocking work on IO; returns the file name, or throws. In an
+     * Obsidian vault, a day without a note gets one only when [createMissing] (the user asked) or
+     * the settings allow it; otherwise this throws [NoteNotInVault].
+     */
+    suspend fun writeNote(context: Context, date: LocalDate, createMissing: Boolean = false): String = withContext(Dispatchers.IO) {
         val app = context.applicationContext
         val digest = DayDigestLoader(app).load(date, withMemoText = true, withFullTaskText = true)
         val use24Hour = SleepAgenda.settings(app).timeFormat == AppSettings.TimeFormat.TwentyFourHour
+        val vault = VaultSettingsStore.read(app)
+        if (vault.enabled) {
+            val name = try {
+                writeVaultNote(app, digest, vault, use24Hour, createMissing)
+            } catch (e: Exception) {
+                lastWrite.failed(app, failureReason(e))
+                throw e
+            }
+            lastWrite.succeeded(app)
+            Log.i(TAG, "Wrote $name in the vault")
+            return@withContext name
+        }
         val name = DailyNoteMarkdown.fileName(digest)
         try {
             DailyNoteWriter.write(app, name) { existing ->
@@ -91,6 +111,64 @@ object DailyNotes {
         lastWrite.succeeded(app)
         Log.i(TAG, "Wrote $name")
         name
+    }
+
+    /**
+     * Writes [digest]'s day into the user's own daily note in the vault (Dec 2026, [VaultDailyNote]):
+     * at the path of [VaultSettings.notePath] in the picked folder, never by a file path, with the
+     * pictures of its memo pages ([VaultPagePictures]). Call on IO; returns the note's path in the vault.
+     */
+    internal suspend fun writeVaultNote(
+        context: Context,
+        digest: DayDigest,
+        vault: VaultSettings,
+        use24Hour: Boolean,
+        createMissing: Boolean
+    ): String {
+        val tree = DailyNoteWriter.chosenFolder(context) ?: throw VaultNotUsable("choose the vault folder first")
+        val path = vault.notePath(digest.date) ?: throw VaultNotUsable("the note path in Preferences can't be used")
+        val files = SafVault(context, tree)
+        // Pictures only for a note there is (or will be): none for a day BooxDay leaves alone
+        val pictures = if (createMissing || vault.autoCreateNotes || files.exists(path)) {
+            VaultPagePictures.update(context, files, digest)
+        } else throw NoteNotInVault(path.joinToString("/"))
+        files.write(path) { existing ->
+            val note = existing
+                ?: if (createMissing || vault.autoCreateNotes) vault.newNote(digest.date, readTemplate(files, vault))
+                else throw NoteNotInVault(path.joinToString("/"))
+            val update = VaultDailyNote.update(note, digest, vault, pictures = pictures)
+            val block = DailyNoteMarkdown.block(
+                digest.copy(events = digest.events.filter { it.id !in update.eventsInMeetings }),
+                use24Hour,
+                memoWaitReason = IndexingStatus.waitingFor.value?.shortText,
+                pageImages = DailyNoteMarkdown.imagesIn(existing),
+                inVault = true,
+                pagesInNotes = update.pagesInNotes
+            )
+            // Made on its own (not asked for), a note needs something of BooxDay's in it
+            if (existing == null && !createMissing && update.eventsInMeetings.isEmpty() &&
+                update.pagesInNotes.isEmpty() && DailyNoteMarkdown.isEmpty(block)
+            ) throw NoteNotInVault(path.joinToString("/"))
+            // Everything in the user's own sections: no BooxDay part left over
+            if (DailyNoteMarkdown.isEmpty(block)) DailyNoteMarkdown.withoutBlock(update.note)
+            else DailyNoteMarkdown.merge(update.note, block, frontMatter = "")
+        }
+        return path.joinToString("/")
+    }
+
+    /** The Templater template's text, or null: none set, or it can't be read (the note then gets the headings only). */
+    private fun readTemplate(files: SafVault, vault: VaultSettings): String? {
+        val template = vault.templateFile() ?: return null
+        val text = runCatching { files.readText(template) }.getOrNull()
+        if (text == null) Log.w(TAG, "Template ${template.joinToString("/")} not found or not readable")
+        return text
+    }
+
+    private fun failureReason(e: Exception) = when (e) {
+        is NoteNotInVault -> "there is no note for that day in the vault yet"
+        is VaultNotUsable -> e.message!!
+        is SecurityException -> "the vault folder can't be written to"
+        else -> "the note couldn't be saved"
     }
 
     /** When a note was last written, or why the last try failed (the Preferences card shows it). */
@@ -114,6 +192,12 @@ object DailyNotes {
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(WORK_NIGHTLY, ExistingPeriodicWorkPolicy.UPDATE, nightly)
     }
 }
+
+/** The day has no note in the vault, and BooxDay may not make one (Dec 2026). */
+class NoteNotInVault(path: String) : Exception("No note at $path")
+
+/** The vault settings can't give a place for the note (Dec 2026); the message says why, for the card. */
+class VaultNotUsable(reason: String) : Exception(reason)
 
 /** Writes one day's note: the date given, or yesterday for the nightly job. */
 class DailyNoteWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {

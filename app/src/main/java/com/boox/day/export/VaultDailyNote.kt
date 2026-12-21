@@ -1,0 +1,103 @@
+package com.boox.day.export
+
+import com.boox.day.today.DayDigest
+import com.boox.day.today.DigestEvent
+import com.boox.day.today.DigestMemoPage
+import com.boox.day.vault.MeetingEntry
+import com.boox.day.vault.SectionHeading
+import com.boox.day.vault.VaultSettings
+import com.boox.day.vault.addMissingMeetings
+import com.boox.day.vault.ownersInNotes
+import com.boox.day.vault.writeOwnedNotes
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/**
+ * The day in the user's own Obsidian daily note (Dec 2026), when the daily notes folder is a vault
+ * ([VaultSettings.enabled]):
+ * - timed events are added to the Meetings section as `- HH:MM - HH:MM: Title`, and never changed
+ *   or removed there afterwards (the user's bullets under them are safe);
+ * - each memo page is a group of bullets in the Notes section: its picture, then its text. The
+ *   group follows the page until the user edits it ([writeOwnedNotes]);
+ * - the rest (all-day events, tasks, pages not read yet) stays in BooxDay's own part of the note.
+ * A section whose heading the note doesn't have is left to BooxDay's part as well.
+ */
+object VaultDailyNote {
+
+    /** The note with its sections brought up to date, and what is in them (so BooxDay's part leaves it out). */
+    data class Update(val note: String, val eventsInMeetings: Set<String>, val pagesInNotes: Set<String>)
+
+    /** [pictures]: page id to the file name of the page's picture in the vault ([VaultPagePictures]). */
+    fun update(
+        note: String,
+        digest: DayDigest,
+        settings: VaultSettings,
+        zone: ZoneId = ZoneId.systemDefault(),
+        pictures: Map<String, String> = emptyMap()
+    ): Update {
+        var text = note
+
+        val meetings = digest.events.mapNotNull { event -> meetingOf(event, digest.date, zone)?.let { event.id to it } }
+        val eventsInMeetings = addMissingMeetings(text, meetings.map { it.second }, settings.meetingsHeading)
+            ?.let { updated ->
+                text = updated
+                meetings.mapTo(mutableSetOf()) { it.first }
+            }
+            ?: emptySet()
+
+        val pagesInNotes = mutableSetOf<String>()
+        val heading = settings.notesHeading
+        if (SectionHeading.bodyRange(text.lines(), heading) != null) {
+            // A page deleted in BooxDay takes its bullets along
+            val pageIds = digest.memoPages.mapTo(mutableSetOf()) { it.pageId }
+            ownersInNotes(text, heading).filter { it !in pageIds }.forEach { gone ->
+                text = writeOwnedNotes(text, gone, emptyList(), heading)!!
+            }
+            val written = ownersInNotes(text, heading)
+            digest.memoPages.forEach { page ->
+                val bullets = bulletsOf(page, pictures[page.pageId])
+                // A page not read (again) yet keeps the bullets it has
+                if (bullets.isEmpty()) {
+                    if (page.pageId in written) pagesInNotes += page.pageId
+                } else {
+                    text = writeOwnedNotes(text, page.pageId, bullets, heading)!!
+                    pagesInNotes += page.pageId
+                }
+            }
+        }
+        return Update(text, eventsInMeetings, pagesInNotes)
+    }
+
+    /**
+     * [event] as a Meetings line on [date], or null for an all-day event. An event from the day
+     * before starts at 00:00 here, one going on into the next day ends at 23:59.
+     */
+    internal fun meetingOf(event: DigestEvent, date: LocalDate, zone: ZoneId): MeetingEntry? {
+        if (event.allDay) return null
+        val start = Instant.ofEpochMilli(event.startMs).atZone(zone)
+        val startText = if (start.toLocalDate().isBefore(date)) "00:00" else start.format(CLOCK)
+        val end = event.endMs?.takeIf { it > event.startMs }?.let { Instant.ofEpochMilli(it).atZone(zone) }
+        val endText = when {
+            end == null -> startText
+            end.toLocalDate().isAfter(date) -> "23:59"
+            else -> end.format(CLOCK)
+        }
+        val title = event.title.replace(Regex("\\s*\\n\\s*"), " ").trim().ifEmpty { "Event" }
+        return MeetingEntry(startText, endText, title)
+    }
+
+    /** The page's [picture] (its file name, when there is one) and its text and text boxes as bullets, one per line. */
+    internal fun bulletsOf(page: DigestMemoPage, picture: String? = null): List<String> =
+        listOfNotNull(picture?.let { "- ![[$it]]" }) +
+            (listOfNotNull(page.text) + page.textBoxes)
+                .flatMap { it.lines() }
+                .map { it.trim().removePrefix("- ").removePrefix("* ").removePrefix("• ").trim() }
+                .filter { it.isNotEmpty() }
+                .map { "- $it" }
+
+    // Locale.ROOT: digits stay 0-9 whatever the tablet's language
+    private val CLOCK = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
+}

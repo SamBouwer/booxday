@@ -32,6 +32,10 @@ object DailyNoteMarkdown {
      * yet, if reading is waiting (e.g. "no internet (Wi-Fi is off)", `IndexingStatus`).
      * [pageImages]: page number (from 1) to the page's picture, from an export ([imagesIn] keeps them
      * when the note is written again). A page with its picture needs no "not read yet" line.
+     *
+     * [inVault] (Dec 2026): the part sits in the user's own Obsidian daily note, which shows the date
+     * already, so it has no title and leaves out empty lists. The pages in [pagesInNotes] are in the
+     * note's Notes section instead ([com.boox.day.vault]), and are left out here (keeping the numbers).
      */
     fun block(
         digest: DayDigest,
@@ -39,26 +43,32 @@ object DailyNoteMarkdown {
         zone: ZoneId = ZoneId.systemDefault(),
         locale: Locale = Locale.getDefault(),
         memoWaitReason: String? = null,
-        pageImages: Map<Int, String> = emptyMap()
+        pageImages: Map<Int, String> = emptyMap(),
+        inVault: Boolean = false,
+        pagesInNotes: Set<String> = emptySet()
     ): String =
         buildString {
             appendLine(START)
             val date = digest.date
-            appendLine("# ${date.dayOfWeek.getDisplayName(TextStyle.FULL, locale)}, ${date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale))}")
-            appendLine()
-
-            appendLine("## Schedule")
-            if (digest.events.isEmpty()) appendLine("No events.")
-            digest.events.forEach { event ->
-                // Places can be several lines (Google sends postal addresses that way)
-                val place = event.location?.let { oneLine(it) }?.takeIf { it.isNotEmpty() }?.let { " ($it)" }.orEmpty()
-                appendLine("- ${whenText(event, use24Hour, zone, locale)}: ${oneLine(event.title)}$place")
-                event.booxNoteTitles.forEach { appendLine("  - BOOX Note: ${oneLine(it)}") }
+            if (!inVault) {
+                appendLine("# ${date.dayOfWeek.getDisplayName(TextStyle.FULL, locale)}, ${date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale))}")
+                appendLine()
             }
-            appendLine()
 
-            appendLine("## Tasks")
-            if (digest.tasks.isEmpty()) appendLine("No tasks.")
+            if (!inVault || digest.events.isNotEmpty()) {
+                appendLine("## Schedule")
+                if (digest.events.isEmpty()) appendLine("No events.")
+                digest.events.forEach { event ->
+                    // Places can be several lines (Google sends postal addresses that way)
+                    val place = event.location?.let { oneLine(it) }?.takeIf { it.isNotEmpty() }?.let { " ($it)" }.orEmpty()
+                    appendLine("- ${whenText(event, use24Hour, zone, locale)}: ${oneLine(event.title)}$place")
+                    event.booxNoteTitles.forEach { appendLine("  - BOOX Note: ${oneLine(it)}") }
+                }
+                appendLine()
+            }
+
+            if (!inVault || digest.tasks.isNotEmpty()) appendLine("## Tasks")
+            if (digest.tasks.isEmpty() && !inVault) appendLine("No tasks.")
             digest.tasks.forEach { task ->
                 val indent = if (task.isSubtask) "  " else ""
                 val box = if (task.completed) "[x]" else "[ ]"
@@ -73,10 +83,11 @@ object DailyNoteMarkdown {
             }
 
             val pages = shownPages(digest)
-            if (pages.isNotEmpty()) {
+            val listed = pages.withIndex().filter { it.value.pageId !in pagesInNotes }
+            if (listed.isNotEmpty()) {
                 appendLine()
                 appendLine("## Memos")
-                pages.forEachIndexed { i, page ->
+                listed.forEach { (i, page) ->
                     if (pages.size > 1) {
                         appendLine()
                         appendLine("### Page ${i + 1}")
@@ -134,6 +145,20 @@ object DailyNoteMarkdown {
             return existing.substring(0, start) + block + existing.substring(end + END.length)
         }
         return existing.trimEnd() + "\n\n" + block + "\n"
+    }
+
+    /** True when [block] holds nothing but its markers (Dec 2026: a vault note then needs no BooxDay part). */
+    fun isEmpty(block: String): Boolean =
+        block.replace(START, "").replace(END, "").isBlank()
+
+    /** [note] without BooxDay's part (Dec 2026), and without the blank lines it leaves. */
+    fun withoutBlock(note: String): String {
+        val start = note.indexOf(START)
+        val end = if (start >= 0) note.indexOf(END, start) else -1
+        if (start < 0 || end < 0) return note
+        val before = note.substring(0, start).trimEnd()
+        val after = note.substring(end + END.length).trimStart('\n', '\r')
+        return if (after.isBlank()) "$before\n" else "$before\n\n$after"
     }
 
     private fun whenText(event: DigestEvent, use24Hour: Boolean, zone: ZoneId, locale: Locale): String {

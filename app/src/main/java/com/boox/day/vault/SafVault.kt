@@ -67,6 +67,21 @@ class SafVault(private val context: Context, private val tree: Uri) {
         }
     }
 
+    /**
+     * Writes [bytes] as the file at [path] (a picture), making its folders when needed and replacing
+     * a file of that name. Nothing of the user's is in such a file, so it is simply written over.
+     */
+    fun writeBytes(path: List<String>, bytes: ByteArray, mimeType: String) = synchronized(LOCK) {
+        retryingStaleFolders {
+            val fileName = path.last()
+            val folder = folder(path.dropLast(1), create = true)!!
+            val doc = child(folder, fileName)
+                ?: DocumentsContract.createDocument(resolver, folder, mimeType, fileName)
+                ?: error("The vault refused a new file")
+            resolver.openOutputStream(doc, "wt")?.use { it.write(bytes) } ?: error("Could not write $fileName")
+        }
+    }
+
     /** The folder at [folders] (the vault itself when empty); made when [create], else null if missing. */
     private fun folder(folders: List<String>, create: Boolean): Uri? {
         var current = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
@@ -82,19 +97,26 @@ class SafVault(private val context: Context, private val tree: Uri) {
         return current
     }
 
-    /** The document called [name] in [folder], or null. */
+    /**
+     * The document called [name] in [folder], or null. Shared storage doesn't tell "Daily Notes"
+     * from "Daily notes" (a new "Daily Notes" would become "Daily Notes (1)"), so names match
+     * whatever their case, the exact name first.
+     */
     private fun child(folder: Uri, name: String): Uri? {
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getDocumentId(folder))
+        var otherCase: String? = null
         resolver.query(
             children,
             arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME),
             null, null, null
         )?.use { c ->
             while (c.moveToNext()) {
-                if (c.getString(1) == name) return DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(0))
+                val childName = c.getString(1)
+                if (childName == name) return DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(0))
+                if (otherCase == null && childName.equals(name, ignoreCase = true)) otherCase = c.getString(0)
             }
         } ?: error("Could not list a vault folder")
-        return null
+        return otherCase?.let { DocumentsContract.buildDocumentUriUsingTree(tree, it) }
     }
 
     /**

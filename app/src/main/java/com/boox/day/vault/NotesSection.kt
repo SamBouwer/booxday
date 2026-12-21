@@ -20,3 +20,52 @@ fun appendNoteLines(noteContent: String, newLines: List<String>, heading: String
     lines.addAll(backOverBlankLines(lines, body.last + 1, body.first), newLines)
     return lines.joinToString("\n")
 }
+
+/*
+ * BooxDay's own bullets in the Notes section (Dec 2026): each ends in a hidden Obsidian comment
+ * naming its owner (a memo page), `%%booxday:<owner>%%`, and the group's first bullet also carries
+ * a hash of the group as written, `%%booxday:<owner> <hash>%%`. Writing again replaces the group in
+ * place. When the user has edited the group the hash no longer matches, and it is theirs from then
+ * on; a bullet whose comment they removed was never BooxDay's to touch.
+ */
+private val OWNER_MARK = Regex("""\s*%%booxday:([A-Za-z0-9_-]+)(?: ([0-9a-f]+))?%%\s*$""")
+
+/** The owner and the hash (on the group's first line) of a bullet BooxDay wrote, else null. */
+internal fun ownerOf(line: String): Pair<String, String?>? =
+    OWNER_MARK.find(line)?.let { it.groupValues[1] to it.groupValues[2].ifEmpty { null } }
+
+private fun withoutOwner(line: String) = line.replace(OWNER_MARK, "")
+
+private fun groupHash(bullets: List<String>) = bullets.joinToString("\n").hashCode().toUInt().toString(16)
+
+/** The owners of BooxDay's bullets in the Notes section. */
+fun ownersInNotes(noteContent: String, heading: String): Set<String> {
+    val lines = noteContent.lines()
+    val body = SectionHeading.bodyRange(lines, heading) ?: return emptySet()
+    return body.mapNotNullTo(mutableSetOf()) { ownerOf(lines[it])?.first }
+}
+
+/**
+ * [bullets] as [owner]'s group in the Notes section: in place of the group written before, or at
+ * the section's end when there is none. Empty [bullets] removes the group. The note is returned
+ * unchanged when the user has edited the group, and null when it has no such heading.
+ */
+fun writeOwnedNotes(noteContent: String, owner: String, bullets: List<String>, heading: String): String? {
+    val lines = noteContent.lines().toMutableList()
+    val body = SectionHeading.bodyRange(lines, heading) ?: return null
+    val owned = body.filter { ownerOf(lines[it])?.first == owner }
+    val marked = bullets.mapIndexed { i, b ->
+        if (i == 0) "$b %%booxday:$owner ${groupHash(bullets)}%%" else "$b %%booxday:$owner%%"
+    }
+    if (owned.isEmpty()) {
+        if (bullets.isEmpty()) return noteContent
+        lines.addAll(backOverBlankLines(lines, body.last + 1, body.first), marked)
+        return lines.joinToString("\n")
+    }
+    val current = owned.map { withoutOwner(lines[it]) }
+    val writtenHash = owned.firstNotNullOfOrNull { ownerOf(lines[it])?.second }
+    if (writtenHash != groupHash(current) || current == bullets) return noteContent
+    owned.asReversed().forEach { lines.removeAt(it) }
+    lines.addAll(owned.first(), marked)
+    return lines.joinToString("\n")
+}

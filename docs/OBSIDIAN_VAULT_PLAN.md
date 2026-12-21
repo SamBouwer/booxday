@@ -40,6 +40,19 @@ Each memo page's bullets under Notes are one group whose first line ends in a hi
 comment `%%booxday:<pageId>%%`. On a re-read the group is replaced in place. Lines outside the
 group, and groups whose marker the user removed, are never touched. A page with no text yet writes nothing.
 
+## Progress
+
+- [x] Phase 1: vault layer (SAF): done, live-tested on the Note Air 2026-12-21
+- [x] Phase 2: vault-mode daily note: done, live-tested on the Note Air 2026-12-21
+- [x] Phase 3: Templater note creation: done, live-tested on the Note Air 2026-12-21
+- [x] Phase 4: memo page pictures: automatic, one file per page rewritten only when it changed, embedded
+  first in the page's Notes group (decided 2026-12-21, replaces the explicit "Save as diagram" button); done,
+  live-tested on the Note Air 2026-12-21
+- [ ] Phase 5: vault health check
+- [ ] Phase 6: sync modes + "Sync now"
+- [ ] Phase 7: BYOK OpenAI-compatible AI endpoint
+- [ ] Phase 8: upstream issue + PRs
+
 ## Phases
 
 1. **Vault layer (`vault/` package, SAF).** `VaultSettings` (tree URI, folder template with

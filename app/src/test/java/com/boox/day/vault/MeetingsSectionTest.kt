@@ -130,3 +130,33 @@ class MeetingsSectionTest {
         assertNull(insertMeeting("# 📝 Notes\n---", MeetingEntry("09:00", "09:30", "Kickoff"), heading))
     }
 }
+
+/** Adding the day's events to the Meetings section, add-only (Dec 2026). */
+class AddMissingMeetingsTest {
+
+    private val heading = VaultSettings.DEFAULT_MEETINGS_HEADING
+
+    @Test
+    fun `adds only meetings that aren't there, by start time and title`() {
+        val note = "# 👥 Meetings\n- 09:00 - 09:30: 1:1 with [[Sam Bouwer|Sam]]\n\t- my bullet\n"
+        val updated = addMissingMeetings(note, listOf(
+            MeetingEntry("09:00", "10:00", "1:1 with sam"),
+            MeetingEntry("11:00", "12:00", "Review"),
+            MeetingEntry("11:00", "12:00", "Review"),
+        ), heading)
+
+        assertEquals("# 👥 Meetings\n- 09:00 - 09:30: 1:1 with [[Sam Bouwer|Sam]]\n\t- my bullet\n- 11:00 - 12:00: Review\n", updated)
+        assertEquals(updated, addMissingMeetings(updated!!, listOf(MeetingEntry("11:00", "12:00", "Review")), heading))
+    }
+
+    @Test
+    fun `no heading, nothing added`() {
+        assertNull(addMissingMeetings("# 📝 Notes\n", listOf(MeetingEntry("09:00", "10:00", "x")), heading))
+    }
+
+    @Test
+    fun `titles compare without links, spaces or case`() {
+        assertEquals(comparableTitle("Call with Ann"), comparableTitle("Call  with [[Ann]]"))
+        assertEquals(comparableTitle("call with ann"), comparableTitle("Call with [[People/Ann Smith|Ann]]"))
+    }
+}

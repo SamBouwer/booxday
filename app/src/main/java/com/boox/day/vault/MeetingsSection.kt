@@ -78,3 +78,24 @@ fun insertMeeting(noteContent: String, entry: MeetingEntry, heading: String): St
     lines.add(at, "- ${entry.startTime} - ${entry.endTime}: ${entry.title}")
     return lines.joinToString("\n")
 }
+
+/**
+ * Adds each of [entries] that the section doesn't have yet (Dec 2026): a meeting is there when one
+ * starts at the same time with the same title, links and case aside (`1:1 with [[Sam]]` is
+ * `1:1 with Sam`). Nothing is ever changed or removed, so the user's lines and bullets are safe.
+ * Null when the note has no such heading.
+ */
+fun addMissingMeetings(noteContent: String, entries: List<MeetingEntry>, heading: String): String? {
+    var note = noteContent
+    val present = (parseMeetingsSection(note, heading) ?: return null)
+        .mapTo(mutableSetOf()) { it.startTime to comparableTitle(it.title) }
+    entries.forEach { entry ->
+        if (present.add(entry.startTime to comparableTitle(entry.title))) note = insertMeeting(note, entry, heading)!!
+    }
+    return note
+}
+
+/** [title] without wiki-link brackets (an alias counts as the text shown), spaces or case differences. */
+internal fun comparableTitle(title: String): String =
+    title.replace(Regex("""\[\[(?:[^\]|]*\|)?([^\]]*)]]"""), "$1")
+        .replace(Regex("\\s+"), " ").trim().lowercase()

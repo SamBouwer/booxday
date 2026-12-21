@@ -13,6 +13,7 @@ import com.boox.day.ocr.IndexingStatus
 import com.boox.day.today.DayDigest
 import com.boox.day.today.DayDigestLoader
 import com.boox.day.utils.TaggedLog
+import com.boox.day.vault.VaultSettingsStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -41,6 +42,9 @@ object MarkdownExport {
         val app = context.applicationContext
         val folder = ExportFolders.notesFolder(app)
         val use24Hour = GlobalAppSettings.current.timeFormat == AppSettings.TimeFormat.TwentyFourHour
+        // Dec 2026: export to the Obsidian vault goes into the user's own daily notes, at their
+        // place in the vault, always with the pages' pictures (as the daily notes have them)
+        val vault = VaultSettingsStore.read(app).takeIf { it.enabled && folder != null && folder == DailyNoteWriter.chosenFolder(app) }
         val names = mutableListOf<String>()
         try {
             days.forEachIndexed { index, day ->
@@ -48,6 +52,10 @@ object MarkdownExport {
                 val digest = DayDigestLoader(app).load(LocalDate.parse(day.date), withMemoText = true, withFullTaskText = true)
                 val shown = DailyNoteMarkdown.shownPages(digest)
                 if (shown.isEmpty()) return@forEachIndexed
+                if (vault != null) {
+                    names += DailyNotes.writeVaultNote(app, digest, vault, use24Hour, createMissing = true).substringAfterLast('/')
+                    return@forEachIndexed
+                }
                 val images = if (pageImages) writeImages(app, folder, digest) else emptyMap()
                 val block = DailyNoteMarkdown.block(
                     digest, use24Hour, memoWaitReason = IndexingStatus.waitingFor.value?.shortText, pageImages = images
