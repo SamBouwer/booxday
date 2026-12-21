@@ -1,0 +1,67 @@
+package com.boox.day.vault
+
+/**
+ * Finding a section of the user's daily note by its heading (Dec 2026, from obsidian-calendar-memo).
+ * People write headings differently, so the match ignores what doesn't change the meaning:
+ * - the number of `#` (`#`, `##`, `###` all match)
+ * - spaces around the text
+ * - upper and lower case
+ *
+ * The words themselves (and any emoji) must match: a configured `Meetings` does not find
+ * `# 👥 Meetings`. That keeps the match predictable instead of guessing.
+ */
+object SectionHeading {
+
+    /** Without the `#` and the spaces, in lower case: the part that is compared. */
+    fun normalize(raw: String): String =
+        raw.trim().trimStart('#').trim().lowercase()
+
+    /**
+     * The text of [line] when it is a Markdown heading (`#`s, a space, text), else null.
+     * `#tag` (no space after the `#`) is a tag, not a heading.
+     */
+    fun headingText(line: String): String? {
+        val trimmed = line.trim()
+        if (!trimmed.startsWith("#")) return null
+        val afterHashes = trimmed.trimStart('#')
+        if (afterHashes.isEmpty() || !afterHashes.first().isWhitespace()) return null
+        return afterHashes.trim()
+    }
+
+    /** True when [line] is the heading the user set as [configured]. */
+    fun matches(line: String, configured: String): Boolean {
+        val target = normalize(configured)
+        if (target.isEmpty()) return false
+        val text = headingText(line) ?: return false
+        return text.lowercase() == target
+    }
+
+    /** True when [line] ends a section: any heading, or a `---` rule. */
+    fun isSectionBoundary(line: String): Boolean =
+        line.trim() == "---" || headingText(line) != null
+
+    /**
+     * The lines under [heading] in [lines], as `[start, end)`: from the line after the heading to
+     * the next heading or `---`. Null when the note has no such heading.
+     */
+    fun bodyRange(lines: List<String>, heading: String): IntRange? {
+        val headingIndex = lines.indexOfFirst { matches(it, heading) }
+        if (headingIndex == -1) return null
+        val end = (headingIndex + 1 until lines.size).firstOrNull { isSectionBoundary(lines[it]) } ?: lines.size
+        return headingIndex + 1 until end
+    }
+
+    /** [title] as a Markdown heading, for writing it: `Meetings` becomes `# Meetings`. */
+    fun asHeading(title: String): String =
+        if (title.trimStart().startsWith("#")) title.trim() else "# ${title.trim()}"
+}
+
+/**
+ * Moves [index] back over blank lines (and the empty last line a final "\n" gives), no further
+ * than [floor], so lines added at the end of a section go right under its last line.
+ */
+internal fun backOverBlankLines(lines: List<String>, index: Int, floor: Int): Int {
+    var i = index
+    while (i > floor && lines[i - 1].isBlank()) i--
+    return i
+}

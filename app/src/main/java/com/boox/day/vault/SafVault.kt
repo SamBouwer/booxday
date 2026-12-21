@@ -1,0 +1,122 @@
+package com.boox.day.vault
+
+import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
+import com.boox.day.export.DailyNoteWriter
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Files in the vault folder the user picked (Dec 2026), through Android's document access: the
+ * vault is reached the same way as the daily notes folder, never by a file path.
+ *
+ * Paths are a file's folders and name inside the vault, as [VaultSettings.notePath] gives them.
+ * Listing a folder through document access is slow, so the folders found are remembered (for the
+ * app's life); when a remembered folder has gone, the path is looked up again. Blocking; call from
+ * a background thread.
+ */
+class SafVault(private val context: Context, private val tree: Uri) {
+
+    private val resolver get() = context.contentResolver
+
+    /** The file's text, or null when there is no such file. */
+    fun readText(path: List<String>): String? =
+        find(path)?.let { file ->
+            (resolver.openInputStream(file) ?: error("Could not read ${path.last()}")).use { it.readBytes().decodeToString() }
+        }
+
+    fun exists(path: List<String>): Boolean = find(path) != null
+
+    /**
+     * The file at [path], or null. A remembered folder that has gone can list as empty rather than
+     * fail, so "not found" is only believed after looking the folders up again.
+     */
+    private fun find(path: List<String>): Uri? = retryingStaleFolders {
+        fun look() = folder(path.dropLast(1), create = false)?.let { child(it, path.last()) }
+        look() ?: if (forgetFolders()) look() else null
+    }
+
+    /**
+     * Writes the file at [path], making its folders when needed: reads what is there, lets [update]
+     * make the new content, writes it. Writes over the file itself, guarded like the daily notes
+     * ([DailyNoteWriter.writeOverSafely]), so a write cut short can't lose the user's text.
+     */
+    fun write(path: List<String>, update: (existing: String?) -> String) = synchronized(LOCK) {
+        retryingStaleFolders {
+            val fileName = path.last()
+            val folder = folder(path.dropLast(1), create = true)!!
+            var target = child(folder, fileName)
+            fun readFile() = target?.let { uri ->
+                (resolver.openInputStream(uri) ?: error("Could not read $fileName")).use { it.readBytes() }
+            }
+            DailyNoteWriter.writeOverSafely(
+                keepDir = File(context.filesDir, KEEP_DIR),
+                key = "${tree.toString().hashCode().toUInt().toString(16)}-" +
+                    "${path.joinToString("/").hashCode().toUInt().toString(16)}-$fileName",
+                current = readFile(),
+                update = update,
+                readCurrent = ::readFile
+            ) { bytes ->
+                // application/octet-stream: providers keep the name as given (no ".txt" added)
+                val doc = target ?: DocumentsContract.createDocument(resolver, folder, "application/octet-stream", fileName)
+                    ?: error("The vault refused a new file")
+                target = doc
+                resolver.openOutputStream(doc, "wt")?.use { it.write(bytes) } ?: error("Could not write $fileName")
+            }
+        }
+    }
+
+    /** The folder at [folders] (the vault itself when empty); made when [create], else null if missing. */
+    private fun folder(folders: List<String>, create: Boolean): Uri? {
+        var current = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+        folders.forEachIndexed { i, name ->
+            val key = "$tree|${folders.subList(0, i + 1).joinToString("/")}"
+            current = knownFolders[key]
+                ?: (child(current, name)
+                    ?: if (create) DocumentsContract.createDocument(
+                        resolver, current, DocumentsContract.Document.MIME_TYPE_DIR, name
+                    ) ?: error("The vault refused a new folder") else return null
+                    ).also { knownFolders[key] = it }
+        }
+        return current
+    }
+
+    /** The document called [name] in [folder], or null. */
+    private fun child(folder: Uri, name: String): Uri? {
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getDocumentId(folder))
+        resolver.query(
+            children,
+            arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+            null, null, null
+        )?.use { c ->
+            while (c.moveToNext()) {
+                if (c.getString(1) == name) return DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(0))
+            }
+        } ?: error("Could not list a vault folder")
+        return null
+    }
+
+    /**
+     * Runs [block]; when it fails and folders were remembered for this vault (one may have been
+     * moved or deleted in Obsidian since), forgets them and runs it once more.
+     */
+    private fun <T> retryingStaleFolders(block: () -> T): T = try {
+        block()
+    } catch (e: Exception) {
+        if (!forgetFolders()) throw e
+        block()
+    }
+
+    /** Forgets the folders remembered for this vault; false when there were none. */
+    private fun forgetFolders(): Boolean {
+        val prefix = "$tree|"
+        return knownFolders.keys.removeAll { it.startsWith(prefix) }
+    }
+
+    companion object {
+        private const val KEEP_DIR = "vault-notes-kept"
+        private val LOCK = Any()
+        private val knownFolders = ConcurrentHashMap<String, Uri>()
+    }
+}
