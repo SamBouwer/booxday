@@ -141,6 +141,7 @@
             android:name=".ObsidianSyncedActivity"
             android:exported="true"
             android:noHistory="true"
+            android:taskAffinity=""
             android:excludeFromRecents="true"
             android:theme="@style/Theme.Inka">
             <intent-filter>

@@ -49,11 +49,11 @@ class VoiceInputService(private val context: Context) {
         private const val MICRO_PAUSE_THRESHOLD_MS = 1_000L     // Brief pauses don't trigger end
 
         /**
-         * Check if SpeechRecognizer is available on this device.
+         * Check if SpeechRecognizer is available on this device: a recognizer BooxDay may bind to
+         * (Dec 2026, [Recognizers]; any recognizer at all counted before, and one guarded by a
+         * system permission crashed the app).
          */
-        fun isAvailable(context: Context): Boolean {
-            return SpeechRecognizer.isRecognitionAvailable(context)
-        }
+        fun isAvailable(context: Context): Boolean = Recognizers.usable(context) != null
 
         /**
          * Check if Google Search app is installed.
@@ -131,9 +131,11 @@ class VoiceInputService(private val context: Context) {
         // Reset speech tracking for new session
         hasSpeechStarted = false
 
-        // Create new recognizer
+        // Create new recognizer: one BooxDay may bind to (Dec 2026), else the tablet's default
         speechRecognizer?.destroy()
-        speechRecognizer = SpeechRecognizer.createSpeechRecognizer(context).apply {
+        val recognizer = Recognizers.usable(context)
+        speechRecognizer = (if (recognizer != null) SpeechRecognizer.createSpeechRecognizer(context, recognizer)
+            else SpeechRecognizer.createSpeechRecognizer(context)).apply {
             setRecognitionListener(createListener())
         }
 
@@ -153,7 +155,18 @@ class VoiceInputService(private val context: Context) {
         _finalResult.value = null
         _rmsLevel.value = 0f
 
-        speechRecognizer?.startListening(intent)
+        try {
+            speechRecognizer?.startListening(intent)
+        } catch (e: Exception) {
+            // Dec 2026: a recognizer that refuses BooxDay (SecurityException) closed the app
+            Log.w(TAG, "Speech recognizer ${recognizer ?: "default"} couldn't start: ${e.message}")
+            speechRecognizer?.destroy()
+            speechRecognizer = null
+            _state.value = VoiceInputState.Error(
+                "Speech recognition isn't available on this tablet. Choose AI transcription in the voice settings."
+            )
+            return
+        }
 
         // Start initial silence timeout (if user never speaks)
         startInitialSilenceTimer()

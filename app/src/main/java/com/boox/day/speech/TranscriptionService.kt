@@ -149,7 +149,7 @@ class TranscriptionService(
      *
      * Returns true if EITHER:
      * - Google Search app is installed (com.google.android.googlequicksearchbox)
-     * - Android reports speech recognition is available (SpeechRecognizer.isRecognitionAvailable)
+     * - the tablet has a recognizer BooxDay may bind to ([Recognizers], Dec 2026: not just any one)
      *
      * We check BOTH because:
      * - hasGoogleSearchApp() can return false even when speech recognition works

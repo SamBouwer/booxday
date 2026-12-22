@@ -75,9 +75,25 @@ object ObsidianSync {
     fun askedAtMs(context: Context): Long = prefs(context).getLong(KEY_ASKED, 0L)
 
     /** Advanced URI opened [ObsidianSyncTrigger.RETURN_LINK]: LiveSync's command has been started. */
-    fun reportedBack(context: Context) {
-        prefs(context).edit().putLong(KEY_BACK, System.currentTimeMillis()).apply()
+    /**
+     * True when BooxDay was waiting for it: a sync asked in the last ten minutes, not reported back yet.
+     * Dec 2026: Android keeps the link BooxDay opened Obsidian with, and after it killed Obsidian (short
+     * of memory) reopening Obsidian runs that link again, ending in the way back to BooxDay; such a
+     * return is not BooxDay's to answer.
+     */
+    fun reportedBack(context: Context, nowMs: Long = System.currentTimeMillis()): Boolean {
+        val p = prefs(context)
+        val asked = p.getLong(KEY_ASKED, 0L)
+        if (!expectsReturn(asked, p.getLong(KEY_BACK, 0L), nowMs)) return false
+        p.edit().putLong(KEY_BACK, nowMs).apply()
+        return true
     }
+
+    /** A return after asking at [askedMs], last back at [backMs], is awaited at [nowMs]. */
+    internal fun expectsReturn(askedMs: Long, backMs: Long, nowMs: Long): Boolean =
+        askedMs > 0 && nowMs - askedMs in 0..RETURN_WINDOW_MS && backMs < askedMs
+
+    private const val RETURN_WINDOW_MS = 10 * 60_000L
 
     /** The card's line: when sync was last asked, and for LiveSync whether Obsidian reported back. */
     fun statusText(context: Context, mode: SyncMode, use24Hour: Boolean, nowMs: Long = System.currentTimeMillis()): String {

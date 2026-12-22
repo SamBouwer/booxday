@@ -89,9 +89,12 @@ object VaultDailyNote {
             val written = ownersInNotes(text, heading)
             digest.memoPages.forEach { page ->
                 val bullets = bulletsOf(page, pictures[page.pageId])
-                // A page not read (again) yet keeps the bullets it has
+                // A page not read (again) yet keeps the bullets it has; one emptied in BooxDay (Dec 2026:
+                // cleared, no ink or picture left) takes them along, edited in Obsidian or not
                 if (bullets.isEmpty()) {
-                    if (page.pageId in written) pagesInNotes += page.pageId
+                    if (page.pageId !in written) Unit
+                    else if (!page.hasInk && !page.hasPicture) text = writeOwnedNotes(text, page.pageId, emptyList(), heading, overwrite = true)!!
+                    else pagesInNotes += page.pageId
                 } else {
                     text = writeOwnedNotes(text, page.pageId, bullets, heading, overwrite = page.pageId in overwrite)!!
                     pagesInNotes += page.pageId

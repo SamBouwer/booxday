@@ -1,6 +1,6 @@
 # Known issues (for later)
 
-## Voice recording crashes the app (found 2026-12-22, Note Air)
+## Voice recording crashes the app (found 2026-12-22, Note Air): fixed 2026-12-22, to test
 
 Starting a voice recording (Voice event dialog) closes BooxDay.
 
@@ -20,6 +20,12 @@ bind to it. `SpeechRecognizer.createSpeechRecognizer(context)` picks the system 
 To do: catch it (show "speech recognition isn't available" instead of crashing), and prefer a recognizer that
 allows binding, e.g. `SpeechRecognizer.createSpeechRecognizer(context, ComponentName)` with Google's service when
 installed, or BooxDay's own transcription (the AI endpoint) when one is set.
+
+Fixed: Assist requires `android.permission.BIND_VOICE_INTERACTION`, which only the system can hold, and it is the
+tablet's only recognizer (no Google app). `Recognizers` now counts only a recognizer BooxDay may bind to (exported,
+no permission it lacks), Google's first, and `VoiceInputService` creates exactly that one; a start that still fails
+shows "Speech recognition isn't available on this tablet" instead of closing the app. Without a usable recognizer,
+voice input asks to be set up (AI transcription on the AI endpoint). Tests in `RecognizersTest`.
 
 ## Nextcloud doesn't connect (phase 10a): solved 2026-12-22
 

@@ -79,6 +79,11 @@ class VaultDailyNoteTest {
 
         val gone = VaultDailyNote.update(written, digest.copy(memoPages = emptyList()), settings, zone).note
         assertFalse(gone.contains("Ideas"))
+
+        // Dec 2026: cleared in BooxDay (no ink, text or picture left), the page's bullets go too
+        val cleared = VaultDailyNote.update(written, digest.copy(memoPages = listOf(DigestMemoPage("p1", null))), settings, zone)
+        assertFalse(cleared.note.contains("Ideas"))
+        assertEquals(emptySet<String>(), cleared.pagesInNotes)
         assertTrue(gone.contains("- my note"))
     }
 
