@@ -64,7 +64,7 @@ fun DailyNotesSetting() {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (enabled) "Written for each day" else "Disabled",
+                    text = if (enabled) "Written for each day" else "Only when asked (Write Today's Note, Save Note)",
                     fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.darkGray
                 )

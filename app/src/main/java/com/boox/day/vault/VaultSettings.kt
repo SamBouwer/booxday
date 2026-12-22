@@ -34,8 +34,11 @@ data class VaultSettings(
     val tasksHeading: String = DEFAULT_TASKS_HEADING,
     /** The Templater template for new notes, in the vault ("Templates/Daily.md"); blank for none. */
     val templatePath: String = "",
-    /** Background writes may make a missing note (from the template). Off: they wait for the user. */
-    val autoCreateNotes: Boolean = false,
+    /**
+     * Background writes may make a missing note (from the template). Off: they wait for the user.
+     * On by default since Dec 2026: a day with something new in BooxDay gets its note.
+     */
+    val autoCreateNotes: Boolean = true,
     /** Memo pictures also inverted, for Obsidian's dark theme ([PagePicture]). */
     val darkPictures: Boolean = false,
     val syncMode: SyncMode = SyncMode.MANUAL,
@@ -58,21 +61,21 @@ data class VaultSettings(
     /** The template's folders and file name in the vault, or null when none is set (or it isn't usable). */
     fun templateFile(): List<String>? = vaultPath(templatePath)
 
-    /** A new note without a template: the section headings. */
+    /** A new note without a template: the section headings (Events, Memos, Tasks). */
     fun defaultNoteScaffold(): String =
-        listOf(meetingsHeading, tasksHeading, notesHeading).joinToString("\n\n", postfix = "\n") { SectionHeading.asHeading(it) }
+        listOf(meetingsHeading, notesHeading, tasksHeading).joinToString("\n\n", postfix = "\n") { SectionHeading.asHeading(it) }
 
     /**
      * A new note for [date] (Dec 2026): [template] (the template file's text, null for none) filled
-     * in by [TemplaterRenderer], with the Meetings and Notes headings added at the end when the
-     * template doesn't have them, so BooxDay's events and memo text have their place.
+     * in by [TemplaterRenderer], with the Events, Memos and Tasks headings added at the end when the
+     * template doesn't have them, so BooxDay's events, memo text and tasks have their place.
      */
     fun newNote(date: LocalDate, template: String?): String {
         val title = notePath(date)?.last()?.removeSuffix(".md") ?: date.toString()
         val rendered = template?.let { TemplaterRenderer.render(it, date, title) }
         if (rendered.isNullOrBlank()) return defaultNoteScaffold()
         val lines = rendered.lines()
-        val missing = listOf(meetingsHeading, notesHeading)
+        val missing = listOf(meetingsHeading, notesHeading, tasksHeading)
             .filter { heading -> lines.none { SectionHeading.matches(it, heading) } }
             .map { SectionHeading.asHeading(it) }
         if (missing.isEmpty()) return rendered

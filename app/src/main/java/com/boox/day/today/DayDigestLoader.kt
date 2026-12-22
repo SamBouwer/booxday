@@ -86,6 +86,7 @@ class DayDigestLoader(context: Context) {
                 fullText = if (withFullText) row.fullText else null,
                 // A non-visible task change must not invalidate the sleep image.
                 widgetRevision = if (withWidgetRevision) row.updatedAt?.let { "$it/${row.syncTaskId.orEmpty()}" } else null,
+                dueDay = row.dueDay,
             )
         }
     }

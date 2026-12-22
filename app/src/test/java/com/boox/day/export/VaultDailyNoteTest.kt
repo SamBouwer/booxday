@@ -52,15 +52,22 @@ class VaultDailyNoteTest {
         assertTrue(lines.contains("- 22:30 - 23:59: Late call"))
         assertEquals(listOf("- 09:00 - 09:15: [[Stand up]]", "\t- my bullet"), lines.subList(4, 6)) // already there: not added again
         assertEquals(listOf("- my note", "- Ideas", "- garden", "- Typed"),
-            lines.dropWhile { it != "# 📝 Notes" }.drop(1).filter { it.isNotBlank() }.map { it.substringBefore(" %%") })
+            lines.dropWhile { it != "# 📝 Notes" }.drop(1).takeWhile { !it.startsWith("#") }.filter { it.isNotBlank() }.map { it.substringBefore(" %%") })
         assertEquals(update.note, VaultDailyNote.update(update.note, digest, settings, zone).note)
     }
 
     @Test
-    fun `a note without the headings leaves everything to BooxDay's part`() {
+    fun `a note without the headings gets them, when there is something for them (decided 2026-12-22)`() {
         val update = VaultDailyNote.update("# Journal\n", digest, settings, zone)
-        assertEquals("# Journal\n", update.note)
-        assertTrue(update.eventsInMeetings.isEmpty() && update.pagesInNotes.isEmpty())
+        assertEquals(
+            listOf("# Journal", "", "# 👥 Meetings", "- 09:00 - 09:15: Stand up", "- 22:30 - 23:59: Late call", "",
+                "# 📝 Notes", "- Ideas", "- garden", "- Typed", "", "# Tasks", "- [ ] Buy bread", ""),
+            update.note.lines().map { it.substringBefore(" %%") }
+        )
+        assertEquals(setOf("e1", "e2"), update.eventsInMeetings)
+        assertEquals(setOf("p1"), update.pagesInNotes)
+        // Nothing for them: no headings
+        assertEquals("# Journal\n", VaultDailyNote.update("# Journal\n", digest.copy(events = emptyList(), memoPages = emptyList(), tasks = emptyList()), settings, zone).note)
     }
 
     @Test

@@ -75,7 +75,9 @@ object SectionHeading {
         if (bodyRange(lines, heading) != null) return lines
         val block = lines.indexOfFirst { it.trim() == DailyNoteMarkdown.START }
         val at = backOverBlankLines(lines, if (block >= 0) block else lines.size, 0)
-        val added = (if (at > 0) listOf("") else emptyList()) + asHeading(heading) + (if (block >= 0) listOf("") else emptyList())
+        // A blank line before the heading, and between it and BooxDay's part (when there isn't one yet)
+        val added = (if (at > 0) listOf("") else emptyList()) + asHeading(heading) +
+            (if (block >= 0 && lines[at].isNotBlank()) listOf("") else emptyList())
         return lines.subList(0, at) + added + lines.subList(at, lines.size)
     }
 

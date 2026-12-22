@@ -91,9 +91,9 @@ fun VaultNoteSetting() {
             change(settings.copy(tasksHeading = it))
         }
         Text(
-            text = "Events, tasks and memos go into the note's sections with these headings (any level, case " +
-                "ignored). Lines you type there go back to BooxDay. Tasks without their section stay in BooxDay's " +
-                "own part of the note.",
+            text = "Events, memos and tasks go into the note's sections with these headings (any level, case " +
+                "ignored); a note without one gets it when there is something for it. Lines you type there go back " +
+                "to BooxDay, and deleting BooxDay's lines there deletes in BooxDay too.",
             fontSize = EInkTheme.Typography.bodySmall,
             color = EInkTheme.Colors.darkGray
         )
@@ -120,10 +120,13 @@ fun VaultNoteSetting() {
             EInkToggle(checked = settings.autoCreateNotes, onCheckedChange = { change(settings.copy(autoCreateNotes = it)) })
         }
         Text(
-            text = "Events are added under Meetings and memo text under Notes; tasks and the rest go in BooxDay's " +
-                "own part at the end of the note. " +
-                (if (settings.autoCreateNotes) "A day without a note gets one from the template."
-                else "BooxDay only writes into days that already have a note; Write Today's Note makes today's."),
+            text = "Events go under the Events heading, memos under Memos and tasks under Tasks; all-day events and " +
+                "pages not read yet go in BooxDay's own part at the end of the note. " +
+                (if (settings.autoCreateNotes) "When BooxDay writes a day on its own (Daily notes: Written for each " +
+                    "day), a day without a note gets one, from the template or with the three headings."
+                else "When BooxDay writes a day on its own (Daily notes: Written for each day), it only writes into " +
+                    "days that already have a note.") +
+                " Save Note and Write Today's Note always make a missing note.",
             fontSize = EInkTheme.Typography.bodySmall,
             color = EInkTheme.Colors.darkGray
         )
@@ -263,11 +266,11 @@ private fun VaultCheck(settings: VaultSettings, change: (VaultSettings) -> Unit)
                 }
                 is VaultProblem.HeadingNotFound -> {
                     val (what, goes) = when (problem.section) {
-                        VaultProblem.Section.MEETINGS -> "Meetings" to "events"
-                        VaultProblem.Section.NOTES -> "Notes" to "memo pages"
+                        VaultProblem.Section.MEETINGS -> "Events" to "events"
+                        VaultProblem.Section.NOTES -> "Memos" to "memos"
                     }
-                    line("None of the last ${result.notesChecked} notes has the $what heading \"${problem.configured}\", " +
-                        "so $goes go to BooxDay's own part of the note.")
+                    line("None of the last ${result.notesChecked} notes has the $what heading \"${problem.configured}\". " +
+                        "BooxDay adds it to a note when it writes $goes there; if your notes use another heading, use that one.")
                     problem.recommended?.let { heading ->
                         fix("Use \"$heading\"") {
                             change(

@@ -270,7 +270,7 @@ class DailyNoteMarkdownTest {
     fun strayMarkersAreTakenOutWhenWritingAgain() {
         val note = "# Memos\n\n<!-- booxday:start -->\nold\n<!-- booxday:end -->\n\n<!-- booxday:end -->\nmine\n"
         assertEquals(
-            "# Memos\n\n<!-- booxday:start -->\nnew\n<!-- booxday:end -->\n\n\nmine\n",
+            "# Memos\n\n<!-- booxday:start -->\nnew\n<!-- booxday:end -->\n\nmine\n",
             DailyNoteMarkdown.merge(note, "<!-- booxday:start -->\nnew\n<!-- booxday:end -->", "")
         )
     }

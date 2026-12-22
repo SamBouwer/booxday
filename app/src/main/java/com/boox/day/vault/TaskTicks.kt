@@ -14,9 +14,12 @@ data class TaskBox(
     val priority: String = "",
     /** The task's words as [NoteTasks.normalize] gives them; null for handwriting not read yet. */
     val text: String? = null,
+    /** Dec 2026: the day it is due (ISO), null when undated. */
+    val due: String? = null,
 ) {
-    /** One line: done, revision, priority and text, tab-separated (the text's line breaks escaped). */
-    fun serialize() = listOf(if (done) "1" else "0", revision, priority, text?.let { "=" + escape(it) } ?: "").joinToString("\t")
+    /** One line: done, revision, priority, text and due day, tab-separated (the text's line breaks escaped). */
+    fun serialize() = listOf(if (done) "1" else "0", revision, priority, text?.let { "=" + escape(it) } ?: "", due.orEmpty())
+        .joinToString("\t")
 
     companion object {
         fun parse(stored: String): TaskBox? {
@@ -25,10 +28,14 @@ data class TaskBox(
                 if (stored.indexOf('|') != 1) return null
                 return done(stored[0])?.let { TaskBox(it, stored.substring(2)) }
             }
-            val parts = stored.split('\t', limit = 4)
-            if (parts.size != 4) return null
+            // Four parts before due days were kept (Dec 2026)
+            val parts = stored.split('\t', limit = 5)
+            if (parts.size !in 4..5) return null
             return done(parts[0].singleOrNull() ?: return null)?.let {
-                TaskBox(it, parts[1], parts[2], parts[3].takeIf { t -> t.startsWith("=") }?.let { t -> unescape(t.substring(1)) })
+                TaskBox(
+                    it, parts[1], parts[2], parts[3].takeIf { t -> t.startsWith("=") }?.let { t -> unescape(t.substring(1)) },
+                    parts.getOrNull(4)?.ifEmpty { null }
+                )
             }
         }
 

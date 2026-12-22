@@ -54,7 +54,7 @@ class VaultSettingsTest {
 
     @Test
     fun `scaffold writes the headings as Markdown headings`() {
-        assertEquals("# Meetings\n\n# Tasks\n\n## Notes\n", VaultSettings(meetingsHeading = "Meetings", notesHeading = "## Notes").defaultNoteScaffold())
+        assertEquals("# Meetings\n\n## Notes\n\n# Tasks\n", VaultSettings(meetingsHeading = "Meetings", notesHeading = "## Notes").defaultNoteScaffold())
     }
 
     @Test

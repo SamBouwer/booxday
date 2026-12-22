@@ -15,14 +15,19 @@ object NoteTasks {
     private val ITEM = Regex("""^(\s*)[-*+]\s+\[(.)](?:\s+(.*))?$""")
     private val MARK = Regex("""%%booxday-task:([^%\s]+)%%""")
     private val PRIORITY = Regex("""^\(([ABC])\)\s+""")
+    /** The Tasks plugin's due date */
+    private val DUE = Regex("""📅\s*(\d{4}-\d{2}-\d{2})""")
+    /** A picture of the task's handwriting (Dec 2026), not part of its words */
+    private val EMBED = Regex("""!\[\[[^\]]*]]""")
 
     /** A task line in the note: its id (null for one typed in Obsidian), box, priority and words. */
-    data class Line(val id: String?, val done: Boolean?, val priority: String, val text: String?)
+    data class Line(val id: String?, val done: Boolean?, val priority: String, val text: String?, val due: String? = null)
 
     sealed interface Change {
         data class SetText(val id: String, val text: String) : Change
         data class SetPriority(val id: String, val priority: String) : Change
-        data class Add(val text: String, val done: Boolean, val priority: String) : Change
+        data class SetDue(val id: String, val due: String?) : Change
+        data class Add(val text: String, val done: Boolean, val priority: String, val due: String? = null) : Change
     }
 
     /** Words as compared and kept: each line trimmed, blank lines left out; null when none. */
@@ -34,10 +39,16 @@ object NoteTasks {
      * has one (Dec 2026), else the list in BooxDay's part. With the lines BooxDay indents under a
      * task (the rest of its words). Empty when the note has no such list.
      */
-    fun lines(note: String, heading: String = VaultSettings.DEFAULT_TASKS_HEADING): List<Line> {
-        val all = note.lines()
-        val range = listRange(all, heading) ?: return emptyList()
+    fun lines(note: String, heading: String = VaultSettings.DEFAULT_TASKS_HEADING): List<Line> =
+        listLines(note, heading).orEmpty()
 
+    /** [lines], or null when the note has no task list at all (not even an empty one). */
+    private fun listLines(note: String, heading: String): List<Line>? {
+        val all = note.lines()
+        return linesIn(all, SectionHeading.bodyRange(all, heading) ?: blockRange(all, heading) ?: return null)
+    }
+
+    private fun linesIn(all: List<String>, range: IntRange): List<Line> {
         val found = mutableListOf<Line>()
         val more = mutableListOf<String>()
         var current: Line? = null
@@ -65,9 +76,8 @@ object NoteTasks {
         return found
     }
 
-    /** The task list's lines in [all]: the user's section with [heading], else the list in BooxDay's part. */
-    private fun listRange(all: List<String>, heading: String): IntRange? {
-        SectionHeading.bodyRange(all, heading)?.let { return it }
+    /** The task list in BooxDay's part of [all], under [heading] or "## Tasks". */
+    private fun blockRange(all: List<String>, heading: String): IntRange? {
         val start = all.indexOfFirst { it.trim() == START }
         if (start < 0) return null
         val end = all.withIndex().indexOfFirst { (i, line) -> i > start && line.trim() == END }.takeIf { it >= 0 } ?: all.size
@@ -108,14 +118,16 @@ object NoteTasks {
 
     private fun parseItem(box: String, rest: String): Line {
         val mark = MARK.find(rest)
-        // Words before BooxDay's id; what follows it (Tasks' "✅ 2026-12-21") isn't the task's
-        var words = (if (mark != null) rest.substring(0, mark.range.first) else rest).trim()
+        // Words before BooxDay's id; what follows it (Tasks' "✅ 2026-12-21") isn't the task's, but its due date is
+        val due = DUE.find(rest)?.groupValues?.get(1)
+        var words = (if (mark != null) rest.substring(0, mark.range.first) else rest)
+            .replace(DUE, "").replace(EMBED, "").trim()
         val priority = PRIORITY.find(words)?.let { match ->
             words = words.substring(match.range.last + 1)
             match.groupValues[1]
         }.orEmpty()
         val done = when (box) { "x", "X" -> true; " " -> false; else -> null }
-        return Line(mark?.groupValues?.get(1), done, priority, normalize(words.takeUnless { it.trim() == NOT_READ }))
+        return Line(mark?.groupValues?.get(1), done, priority, normalize(words.takeUnless { it.trim() == NOT_READ }), due)
     }
 
     /**
@@ -138,7 +150,7 @@ object NoteTasks {
         for (line in lines) {
             if (line.id == null) {
                 val text = line.text ?: continue
-                if (!unlisted.remove(text)) add(Change.Add(text, line.done == true, line.priority))
+                if (!unlisted.remove(text)) add(Change.Add(text, line.done == true, line.priority, line.due))
                 continue
             }
             val was = written[line.id] ?: continue
@@ -148,18 +160,24 @@ object NoteTasks {
                     (nowValue == writtenValue || noteModifiedMs > changedAtMs(now.revision))
             if (line.text != null && noteWins(line.text, was.text, now.text)) add(Change.SetText(line.id, line.text))
             if (noteWins(line.priority, was.priority, now.priority)) add(Change.SetPriority(line.id, line.priority))
+            if (noteWins(line.due, was.due, now.due)) add(Change.SetDue(line.id, line.due))
         }
     }
 
     /**
      * The tasks whose line was deleted in Obsidian (Dec 2026, decided 2026-12-22): written to the
-     * note, gone from it now (by id, anywhere in it), and not changed in BooxDay since (or before the
-     * note was saved, at [noteModifiedMs]). None for a note emptied completely: that may be a sync
-     * gone wrong rather than the user.
+     * note, no longer a task line of its list (deleted, or its syntax broken), and not changed in
+     * BooxDay since (or before the note was saved, at [noteModifiedMs]). None for a note emptied
+     * completely, or without a task list at all: that may be a sync gone wrong, or a renamed heading.
      */
-    fun deleted(note: String, written: Map<String, TaskBox>, current: Map<String, TaskBox>, noteModifiedMs: Long): Set<String> {
-        if (note.isBlank()) return emptySet()
-        val inNote = idsIn(note)
+    fun deleted(
+        note: String,
+        heading: String,
+        written: Map<String, TaskBox>,
+        current: Map<String, TaskBox>,
+        noteModifiedMs: Long
+    ): Set<String> {
+        val inNote = listedIds(note, heading) ?: return emptySet()
         return written.keys.filterTo(LinkedHashSet()) { id ->
             val was = written.getValue(id)
             val now = current[id] ?: return@filterTo false  // gone in BooxDay too
@@ -167,11 +185,20 @@ object NoteTasks {
         }
     }
 
-    /** The task ids anywhere in [note]. */
-    fun idsIn(note: String): Set<String> = MARK.findAll(note).mapTo(HashSet()) { it.groupValues[1] }
+    /**
+     * The ids of the task lines in [note]'s task lists (its own section, and BooxDay's part, as when the
+     * section was just added); null when it has neither (or the note is empty).
+     */
+    fun listedIds(note: String, heading: String): Set<String>? {
+        if (note.isBlank()) return null
+        val all = note.lines()
+        val ranges = listOfNotNull(SectionHeading.bodyRange(all, heading), blockRange(all, heading))
+        if (ranges.isEmpty()) return null
+        return ranges.flatMap { linesIn(all, it) }.mapNotNullTo(HashSet()) { it.id }
+    }
 
     /** Box, priority and words alike (the revision moves without a visible change). */
-    private fun sameShown(a: TaskBox, b: TaskBox) = a.done == b.done && a.priority == b.priority && a.text == b.text
+    private fun sameShown(a: TaskBox, b: TaskBox) = a.done == b.done && a.priority == b.priority && a.text == b.text && a.due == b.due
 
     /** When the task last changed: its revision is "<updatedAt ms>/<sync id>". */
     internal fun changedAtMs(revision: String): Long = revision.substringBefore('/').toLongOrNull() ?: Long.MAX_VALUE

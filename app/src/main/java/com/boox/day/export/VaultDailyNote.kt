@@ -30,8 +30,8 @@ import java.util.Locale
  *   the page's text ([VaultNoteMemos]);
  * - tasks go to the Tasks section ([NoteTasks.writeTaskSection]);
  * - the rest (all-day events, pages not read yet) stays in BooxDay's own part of the note.
- * A note without the Meetings or Notes heading gets it (above BooxDay's part) when there is
- * something to go there; the Tasks section is only used when the note has it.
+ * A note without the Events, Memos or Tasks heading gets it (above BooxDay's part) when there is
+ * something to go there.
  */
 object VaultDailyNote {
 
@@ -51,17 +51,23 @@ object VaultDailyNote {
         zone: ZoneId = ZoneId.systemDefault(),
         pictures: Map<String, PagePicture> = emptyMap(),
         overwrite: Set<String> = emptySet(),
-        absorbed: List<String> = emptyList()
+        absorbed: List<String> = emptyList(),
+        taskPictures: Map<String, PagePicture> = emptyMap()
     ): Update {
         var text = note
 
-        // Dec 2026: the note's own Tasks section, when it has one, holds the tasks
-        val tasksInSection = NoteTasks.writeTaskSection(text, settings.tasksHeading, DailyNoteMarkdown.taskLines(digest, inVault = true))
-            ?.also { text = it } != null
-
+        // Dec 2026 (decided 2026-12-22): a note without a chosen heading gets it when there is something
+        // for it, in the order Events, Memos, Tasks
         val meetings = digest.events.mapNotNull { event -> meetingOf(event, digest.date, zone)?.let { event.id to it } }
-        // Dec 2026 (decided 2026-12-22): a note without the chosen heading gets it, when there is something for it
-        if (meetings.isNotEmpty()) text = SectionHeading.withSection(text.lines(), settings.meetingsHeading).joinToString("\n")
+        val hasBullets = digest.memoPages.any { bulletsOf(it, pictures[it.pageId]).isNotEmpty() }
+        listOf(settings.meetingsHeading to meetings.isNotEmpty(), settings.notesHeading to hasBullets, settings.tasksHeading to digest.tasks.isNotEmpty())
+            .filter { it.second }
+            .forEach { (heading, _) -> text = SectionHeading.withSection(text.lines(), heading).joinToString("\n") }
+
+        // The tasks, in the Tasks section when the note has one
+        val tasksInSection = NoteTasks.writeTaskSection(
+            text, settings.tasksHeading, DailyNoteMarkdown.taskLines(digest, inVault = true, pictures = taskPictures)
+        )?.also { text = it } != null
         val eventsInMeetings = addMissingMeetings(text, meetings.map { it.second }, settings.meetingsHeading)
             ?.let { updated ->
                 text = updated
@@ -71,9 +77,6 @@ object VaultDailyNote {
 
         val pagesInNotes = mutableSetOf<String>()
         val heading = settings.notesHeading
-        if (digest.memoPages.any { bulletsOf(it, pictures[it.pageId]).isNotEmpty() }) {
-            text = SectionHeading.withSection(text.lines(), heading).joinToString("\n")
-        }
         if (SectionHeading.bodyRange(text.lines(), heading) != null) {
             // Bullets under a heading since changed in the settings move to this one
             text = withoutOwnedOutside(text, heading)

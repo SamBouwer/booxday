@@ -116,20 +116,32 @@ object DailyNoteMarkdown {
             append(END)
         }
 
-    /** [digest]'s tasks as list items; [inVault], each with its hidden id (Dec 2026, [com.boox.day.vault.TaskTicks]). */
-    fun taskLines(digest: DayDigest, inVault: Boolean): List<String> = buildList {
+    /**
+     * [digest]'s tasks as list items. [inVault] (Dec 2026): each with its hidden id (so a box ticked in
+     * Obsidian goes back, [com.boox.day.vault.TaskTicks]) and its due day as the Tasks plugin writes it
+     * (`📅 2026-12-23`, after the id), and the picture of its handwriting ([pictures], task id to picture)
+     * before its words.
+     */
+    fun taskLines(
+        digest: DayDigest,
+        inVault: Boolean,
+        pictures: Map<String, com.boox.day.vault.PagePicture> = emptyMap()
+    ): List<String> = buildList {
         digest.tasks.forEach { task ->
             val indent = if (task.isSubtask) "  " else ""
             val box = if (task.completed) "[x]" else "[ ]"
             val priority = if (task.priority.isNotEmpty()) "(${task.priority}) " else ""
             val lines = (task.fullText ?: task.title)?.lines()?.map { it.trimEnd() }?.filter { it.isNotBlank() }
-            // Dec 2026: in a vault, the task's hidden id, so a box ticked in Obsidian goes back (TaskTicks)
+            val picture = pictures[task.id]?.let { "${it.embed()} " }.orEmpty()
             val mark = if (inVault) " ${com.boox.day.vault.TaskTicks.mark(task.id)}" else ""
-            if (lines.isNullOrEmpty()) {
-                add("$indent- $box ${priority}_Handwritten task (not read yet)_$mark")
-            } else {
-                add("$indent- $box $priority${lines.first()}$mark")
-                lines.drop(1).forEach { add("$indent  $it") }
+            val due = if (inVault) task.dueDay?.let { " 📅 $it" }.orEmpty() else ""
+            when {
+                !lines.isNullOrEmpty() -> {
+                    add("$indent- $box $priority$picture${lines.first()}$mark$due")
+                    lines.drop(1).forEach { add("$indent  $it") }
+                }
+                picture.isNotEmpty() -> add("$indent- $box $priority${picture.trimEnd()}$mark$due")
+                else -> add("$indent- $box ${priority}_Handwritten task (not read yet)_$mark$due")
             }
         }
     }

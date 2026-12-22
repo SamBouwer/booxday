@@ -33,4 +33,8 @@ object DiagramPaths {
      */
     fun memoPictureName(date: LocalDate, pageId: String, dark: Boolean = false): String =
         "$date Memo ${sanitize(pageId).take(8)}${if (dark) " dark" else ""}.png"
+
+    /** Dec 2026: a handwritten task's picture, "2026-12-22 Task wS5R35zn.png" (and " dark"). */
+    fun taskPictureName(date: LocalDate, taskId: String, dark: Boolean = false): String =
+        "$date Task ${sanitize(taskId).take(8)}${if (dark) " dark" else ""}.png"
 }

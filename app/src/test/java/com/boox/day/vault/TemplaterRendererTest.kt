@@ -113,7 +113,7 @@ class NewNoteTest {
     fun `a template without the headings gets them at the end`() {
         // The user's own template: front matter only
         assertEquals(
-            "---\nNote processed: false\n---\n\n# 👥 Meetings\n\n# 📝 Notes\n",
+            "---\nNote processed: false\n---\n\n# 👥 Meetings\n\n# 📝 Notes\n\n# Tasks\n",
             settings.newNote(day, "---\nNote processed: false\n---\n")
         )
     }
@@ -122,14 +122,14 @@ class NewNoteTest {
     fun `a template with the headings is only filled in`() {
         val template = "# <% tp.file.title %>\n## meetings\n# 📝 Notes\n- made <% tp.date.now(\"D MMM\") %>\n"
         assertEquals(
-            "# 2026-12-21\n## meetings\n# 📝 Notes\n- made 21 Dec\n",
+            "# 2026-12-21\n## meetings\n# 📝 Notes\n- made 21 Dec\n\n# Tasks\n",
             settings.copy(meetingsHeading = "Meetings").newNote(day, template)
         )
     }
 
     @Test
     fun `only the missing heading is added`() {
-        assertEquals("# 👥 Meetings\n\n# 📝 Notes\n", settings.newNote(day, "# 👥 Meetings\n"))
+        assertEquals("# 👥 Meetings\n\n# 📝 Notes\n\n# Tasks\n", settings.newNote(day, "# 👥 Meetings\n"))
     }
 
     @Test

@@ -46,6 +46,8 @@ data class DigestTask(
     /** The whole text, when the loader was asked for it (the Markdown note). */
     val fullText: String? = null,
     val widgetRevision: String? = null,
+    /** Dec 2026: the day it is due (ISO), for the Obsidian note; null when undated. */
+    val dueDay: String? = null,
 )
 
 data class DigestMemoPage(

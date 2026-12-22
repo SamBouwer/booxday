@@ -164,11 +164,32 @@ class NoteTasksTest {
         val written = mapOf("a" to TaskBox(false, "100/", "", "Old one"), "b" to TaskBox(false, "100/", "", "Other"))
         val note = "# Tasks\n- [ ] Old one %%booxday-task:a%%\n"
         // Revision moved, nothing visible changed: deleted
-        assertEquals(setOf("b"), NoteTasks.deleted(note, written, mapOf("a" to TaskBox(false, "900/", "", "Old one"), "b" to TaskBox(false, "900/", "", "Other")), 50))
+        assertEquals(setOf("b"), NoteTasks.deleted(note, "Tasks", written, mapOf("a" to TaskBox(false, "900/", "", "Old one"), "b" to TaskBox(false, "900/", "", "Other")), 50))
         // Changed in BooxDay after the note was saved: kept; before: deleted
         val changed = mapOf("b" to TaskBox(true, "900/", "", "Other"))
-        assertEquals(emptySet<String>(), NoteTasks.deleted(note, written, changed, 500))
-        assertEquals(setOf("b"), NoteTasks.deleted(note, written, changed, 1000))
-        assertEquals(emptySet<String>(), NoteTasks.deleted(" \n", written, changed, 1000))
+        assertEquals(emptySet<String>(), NoteTasks.deleted(note, "Tasks", written, changed, 500))
+        assertEquals(setOf("b"), NoteTasks.deleted(note, "Tasks", written, changed, 1000))
+        assertEquals(emptySet<String>(), NoteTasks.deleted(" \n", "Tasks", written, changed, 1000))
+    }
+
+    @Test
+    fun `due days and handwriting pictures in task lines`() {
+        val note = "# Tasks\n- [ ] ![[2026-12-22 Task ab.png]] Call Anna %%booxday-task:a%% 📅 2026-12-23\n" +
+            "- [ ] ![[2026-12-22 Task cd.png]] %%booxday-task:c%%\n- [ ] New one 📅 2026-12-24\n"
+        assertEquals(
+            listOf(Line("a", false, "", "Call Anna", "2026-12-23"), Line("c", false, "", null), Line(null, false, "", "New one", "2026-12-24")),
+            NoteTasks.lines(note, "Tasks")
+        )
+        val written = mapOf("a" to TaskBox(false, "1/", "", "Call Anna", "2026-12-23"))
+        val moved = listOf(Line("a", false, "", "Call Anna", "2026-12-30"))
+        assertEquals(listOf(Change.SetDue("a", "2026-12-30")), NoteTasks.changes(moved, written, written, 0))
+        assertEquals(TaskBox(false, "1/", "B", "x", "2026-12-23"), TaskBox.parse(TaskBox(false, "1/", "B", "x", "2026-12-23").serialize()))
+    }
+
+    @Test
+    fun `a task line whose syntax is broken counts as deleted, not without a list`() {
+        val written = mapOf("a" to TaskBox(false, "1/", "", "Call"))
+        assertEquals(setOf("a"), NoteTasks.deleted("# Tasks\n- [ x] Call %%booxday-task:a%%\n", "Tasks", written, written, 0))
+        assertEquals(emptySet<String>(), NoteTasks.deleted("# Other\n- just text\n", "Tasks", written, written, 0))
     }
 }

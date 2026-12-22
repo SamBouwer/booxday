@@ -48,17 +48,18 @@ object VaultNoteTasks {
         // Nothing reads otherwise than written: no need to look at the tasks
         val differing = lines.filter { line ->
             val was = line.id?.let { written[it] } ?: return@filter line.id == null && line.text != null
-            (line.done != null && line.done != was.done) || line.priority != was.priority || (line.text != null && line.text != was.text)
+            (line.done != null && line.done != was.done) || line.priority != was.priority || line.due != was.due ||
+                (line.text != null && line.text != was.text)
         }
-        // Lines deleted in Obsidian (an emptied note is left alone, NoteTasks.deleted)
-        val gone = if (note.isBlank()) emptySet() else written.keys - NoteTasks.idsIn(note)
+        // Lines deleted (or broken) in Obsidian; a note emptied, or without a task list, is left alone (NoteTasks.deleted)
+        val gone = NoteTasks.listedIds(note, heading)?.let { written.keys - it }.orEmpty()
         if (differing.isEmpty() && gone.isEmpty()) return false
 
         val current = DayDigestLoader(context).load(date, withFullTaskText = true, withWidgetRevision = true).tasks
             .mapNotNull { task -> task.widgetRevision?.let { task.id to boxOf(task, it) } }.toMap()
         val ticks = TaskTicks.changedInObsidian(note, written, current)
         val edits = NoteTasks.changes(lines, written, current, noteModifiedMs)
-        val deleted = NoteTasks.deleted(note, written, current, noteModifiedMs)
+        val deleted = NoteTasks.deleted(note, heading, written, current, noteModifiedMs)
         Log.i(TAG, "$date: ${differing.size} task line(s) differ from the last write, ${gone.size} gone: " +
             "${ticks.size} tick(s), ${edits.size} edit(s), ${deleted.size} delete(s) to take")
         differing.forEach { line -> Log.d(TAG, "  $line: written ${line.id?.let { written[it] }}, in BooxDay ${line.id?.let { current[it] }}") }
@@ -99,9 +100,14 @@ object VaultNoteTasks {
                         tablet.setPriority(edit.id, edit.priority)
                         taken[edit.id] = (taken[edit.id] ?: written.getValue(edit.id)).copy(priority = edit.priority)
                     }
+                    is NoteTasks.Change.SetDue -> {
+                        if (tablet.setDueDay(edit.id, edit.due)) {
+                            taken[edit.id] = (taken[edit.id] ?: written.getValue(edit.id)).copy(due = edit.due)
+                        } else Log.w(TAG, "$date: due day of ${edit.id} not set now")
+                    }
                     is NoteTasks.Change.Add -> {
                         var made: String? = null
-                        val ok = tablet.add(date.toString(), edit.text, dueDay = null, TaskExtras(edit.priority, null)) { made = it.id }
+                        val ok = tablet.add(date.toString(), edit.text, dueDay = edit.due, TaskExtras(edit.priority, null)) { made = it.id }
                         if (ok) {
                             made?.let { if (edit.done) tablet.setCompleted(it, true) }
                             added = true
@@ -181,7 +187,7 @@ object VaultNoteTasks {
 
     /** A task as the note shows it: box, priority and words (as DailyNoteMarkdown writes them). */
     private fun boxOf(task: DigestTask, revision: String) =
-        TaskBox(task.completed, revision, task.priority, NoteTasks.normalize(task.fullText ?: task.title))
+        TaskBox(task.completed, revision, task.priority, NoteTasks.normalize(task.fullText ?: task.title), task.dueDay)
 
     private fun written(context: Context, date: LocalDate): Map<String, TaskBox> {
         val prefix = "$date|"

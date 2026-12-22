@@ -71,7 +71,7 @@ Steps (each tested on the Note Air before the next):
 - 9b: task text edits and new tasks: done 2026-12-22, tested on the Note Air. Words and priority edited in the
   Tasks list go to the task (a handwritten task keeps its ink; the words correct its reading), and a `- [ ]` line
   without an id becomes a typed task; the note is written at once so it gets its id.
-- 9c: memo text corrections: a group whose hash no longer matches was edited in Obsidian. A group is made of
+- 9c: done 2026-12-22, tested on the Note Air (memos both ways). Memo text corrections: a group whose hash no longer matches was edited in Obsidian. A group is made of
   parts: the page's reading, then each text box (handwriting converted on the page is a text box, not a reading;
   found on 2026-12-22). The parts as last written are kept per day on the tablet; an edited line goes back to the
   part it came from (the reading via `UnifiedOcrRepository.correctText`, a text box gets the new words, as edited
@@ -87,7 +87,19 @@ Steps (each tested on the Note Air before the next):
   in BooxDay's part under that heading. Headings default to BooxDay's names: Events, Memos, Tasks (saved ones stay).
   Headings inside BooxDay's part are never taken for the user's sections. Vault writes are one at a time, and a
   note that reads the same is not written. A page whose ink is gone (converted to text) loses its pictures.
-- 9d: meetings to the calendar (new, edited, deleted lines); which calendar gets new events is still to decide.
+- Deletes (decided 2026-12-22, replaces "a deleted line is not a delete"): a task line deleted in Obsidian clears the
+  task (as on the tablet: with Task Sync on, its copy goes too); a memo group deleted there clears the page's text
+  (text boxes and reading), the page and its ink stay. Not when BooxDay changed it after the note was saved, and
+  never for a note emptied completely (a sync gone wrong looks the same). A note without the Events or Memos heading
+  gets it above BooxDay's part when there is something for it; groups under an old heading move to the configured
+  one. Stray `booxday:start/end` lines (a sync merging two versions) are taken out.
+- 9d: target behaviour (stated 2026-12-22), replacing "meetings to the calendar" (now phase 10):
+  - A day with something new in BooxDay gets its note in Obsidian on its own: with the default headings a new note
+    has `# Events`, `# Memos`, `# Tasks`, in that order (a template missing them gets them added).
+  - Tasks live under the Tasks heading (added to a note that lacks it): box, priority, due date (`📅 YYYY-MM-DD`,
+    the Tasks plugin's), words, and a picture of the task's handwriting when it isn't read. Edits in Obsidian go
+    back; a line whose syntax is broken (no longer a task line in the list) counts as deleted.
+  - Memos: text and handwriting (pictures) to Obsidian, edits both ways (9c).
 
 ## Progress
 
@@ -106,7 +118,10 @@ Steps (each tested on the Note Air before the next):
   encrypted, model for every job + per job with BooxDay's models as suggestions); handwriting recognition
   confirmed on the Note Air 2026-12-21
 - [ ] Phase 8: upstream issue + PRs
-- [ ] Phase 9: two-way sync (vault → BooxDay) for tasks, meetings and memo text; added 2026-12-21, steps 9a–9d
+- [ ] Phase 9: two-way sync (vault ↔ BooxDay) for tasks and memos; added 2026-12-21, steps 9a–9d
+- [ ] Phase 10: events (how they sync is still to decide; was 9d "meetings to the calendar": new, edited and
+  deleted Meetings lines to the connected calendar, with event ids in the note)
+  - 10a: find out why connecting to Nextcloud (calendar, maybe tasks) fails with "Couldn't connect. Try again"
   below. Starting point: the task-tick code (built, not working yet: a box ticked in Obsidian did not reach
   BooxDay after Sync Obsidian Now)
 
