@@ -1,6 +1,6 @@
 # Known issues (for later)
 
-## Voice recording crashes the app (found 2026-12-22, Note Air): fixed 2026-12-22, to test
+## Voice recording crashes the app (found 2026-12-22, Note Air): fixed 2026-12-22, tested on the Note Air
 
 Starting a voice recording (Voice event dialog) closes BooxDay.
 

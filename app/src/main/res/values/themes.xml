@@ -5,4 +5,9 @@
         <item name="android:statusBarColor">@color/purple_700</item>
         <item name="android:windowBackground">@android:color/white</item>
     </style>
+    <!-- Dec 2026: ObsidianSyncedActivity floats over Obsidian, which stays visible (and syncing) behind it -->
+    <style name="Theme.Inka.Floating" parent="android:Theme.Material.Light.Dialog.NoActionBar">
+        <item name="android:windowBackground">@android:color/white</item>
+        <item name="android:windowCloseOnTouchOutside">false</item>
+    </style>
 </resources>

@@ -51,6 +51,8 @@ data class VaultSettings(
     val liveSyncCommand: String = DEFAULT_LIVESYNC_COMMAND,
     /** Dec 2026: LiveSync's "Apply pending changes now" before and after the sync ([ObsidianSyncTrigger.APPLY_COMMAND]). */
     val liveSyncApplyPending: Boolean = true,
+    /** Dec 2026: seconds Obsidian is left to finish LiveSync's replication before BooxDay comes back. */
+    val liveSyncWaitSeconds: Int = 10,
 ) {
     /**
      * The folders and file name of [date]'s note in the vault, or null when [folderTemplate] can't
@@ -138,6 +140,7 @@ object VaultSettingsStore {
             // New keys (Dec 2026): the command is named now, not given by id
             liveSyncCommand = p.getString("livesync_command_name", null) ?: d.liveSyncCommand,
             liveSyncApplyPending = p.getBoolean("livesync_apply_pending", d.liveSyncApplyPending),
+            liveSyncWaitSeconds = p.getInt("livesync_wait_seconds", d.liveSyncWaitSeconds),
         )
     }
 
@@ -155,6 +158,7 @@ object VaultSettingsStore {
             .putString("vault_name", settings.vaultName)
             .putString("livesync_command_name", settings.liveSyncCommand)
             .putBoolean("livesync_apply_pending", settings.liveSyncApplyPending)
+            .putInt("livesync_wait_seconds", settings.liveSyncWaitSeconds)
             .apply()
     }
 

@@ -214,6 +214,9 @@ private fun VaultSync(settings: VaultSettings, change: (VaultSettings) -> Unit) 
             )
             EInkToggle(checked = settings.liveSyncApplyPending, onCheckedChange = { change(settings.copy(liveSyncApplyPending = it)) })
         }
+        Field("Seconds Obsidian gets to finish the sync (0-120)", settings.liveSyncWaitSeconds.toString(), "10") { typed ->
+            typed.trim().toIntOrNull()?.let { change(settings.copy(liveSyncWaitSeconds = it.coerceIn(0, 120))) }
+        }
     }
     Text(
         text = when (settings.syncMode) {

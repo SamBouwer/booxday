@@ -93,6 +93,8 @@ Steps (each tested on the Note Air before the next):
   never for a note emptied completely (a sync gone wrong looks the same). A note without the Events or Memos heading
   gets it above BooxDay's part when there is something for it; groups under an old heading move to the configured
   one. Stray `booxday:start/end` lines (a sync merging two versions) are taken out.
+  Clearing a page's memos in BooxDay removes its group from the note (an emptied page drops its group and
+  pictures): tested on the Note Air 2026-12-22.
 - 9d: done 2026-12-22, tested on the Note Air. Target behaviour (stated 2026-12-22), replacing "meetings to the calendar" (now phase 10):
   - A day with something new in BooxDay gets its note in Obsidian on its own: with the default headings a new note
     has `# Events`, `# Memos`, `# Tasks`, in that order (a template missing them gets them added).
@@ -107,7 +109,13 @@ note and that day's are read, then for two minutes each is read again as soon as
 `commandname`), not id: Advanced URI awaits a named command before opening x-success, and starts one given by id
 without waiting, which brought BooxDay back before the sync was done (found in Advanced URI 2.2.1's code). The chain is
 "Apply pending changes now" → "Sync now" → "Apply pending changes now" → back to BooxDay (setting, on by default).
-"Scan storage and database again" is not used: it isn't awaited and needs LiveSync's advanced mode. The memo
+"Scan storage and database again" is not used: it isn't awaited and needs LiveSync's advanced mode.
+"Sync now" can still return before the replication is done (seen 2026-12-22: 0.5 s), and Obsidian stops in the
+background, so the return screen (`ObsidianSyncedActivity`) is a small floating window over Obsidian, which stays
+visible and syncing behind it, and brings BooxDay back after `liveSyncWaitSeconds` (default 10, "Back Now" button).
+It answers only a return BooxDay is waiting for (asked in the last 10 min, not back yet): Android replays the stored
+link when a killed Obsidian is reopened (both tested on the Note Air 2026-12-22). Waiting on LiveSync's own "Replication completed" would need a companion
+Obsidian plugin reading LiveSync internals; not done. The memo
 canvas reload is not held back by recent pen use (that reloader was made once, so nothing redrew later).
 BooxDay writes `.obsidian/snippets/booxday-hidden-config.css` (hides its ids while editing) when missing only.
 

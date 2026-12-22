@@ -143,7 +143,7 @@
             android:noHistory="true"
             android:taskAffinity=""
             android:excludeFromRecents="true"
-            android:theme="@style/Theme.Inka">
+            android:theme="@style/Theme.Inka.Floating">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
 
