@@ -58,6 +58,10 @@ object ObsidianSync {
         }
     }
 
+    /** What Save Note and Write Today's Note say after saving [name]: also that Obsidian opens, when it will. */
+    fun savedText(context: Context, name: String): String =
+        "Saved $name" + if (settingsIfOn(context) != null) ". Opening Obsidian to sync changes…" else ""
+
     /** After a write the user asked for: syncs when a sync mode is chosen. */
     fun afterExplicitWrite(context: Context) {
         if (settingsIfOn(context) != null) syncNow(context)

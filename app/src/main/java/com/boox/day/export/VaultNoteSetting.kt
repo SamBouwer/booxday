@@ -198,8 +198,8 @@ private fun VaultSync(settings: VaultSettings, change: (VaultSettings) -> Unit) 
         change(settings.copy(vaultName = it))
     }
     if (settings.syncMode == SyncMode.LIVESYNC) {
-        Field("LiveSync command", settings.liveSyncCommandId, VaultSettings.DEFAULT_LIVESYNC_COMMAND) {
-            change(settings.copy(liveSyncCommandId = it))
+        Field("LiveSync command (its name in Obsidian)", settings.liveSyncCommand, VaultSettings.DEFAULT_LIVESYNC_COMMAND) {
+            change(settings.copy(liveSyncCommand = it))
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -207,18 +207,19 @@ private fun VaultSync(settings: VaultSettings, change: (VaultSettings) -> Unit) 
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Then scan the vault's files (LiveSync's \"Scan storage and database again\")",
+                text = "Also apply LiveSync's pending changes, before and after the sync",
                 fontSize = EInkTheme.Typography.bodyMedium,
                 color = EInkTheme.Colors.darkGray,
                 modifier = Modifier.weight(1f)
             )
-            EInkToggle(checked = settings.liveSyncScanAfter, onCheckedChange = { change(settings.copy(liveSyncScanAfter = it)) })
+            EInkToggle(checked = settings.liveSyncApplyPending, onCheckedChange = { change(settings.copy(liveSyncApplyPending = it)) })
         }
     }
     Text(
         text = when (settings.syncMode) {
-            SyncMode.LIVESYNC -> "BooxDay opens Obsidian, which runs LiveSync's \"Sync now\" and comes back to BooxDay. " +
-                "Needs the Advanced URI plugin in Obsidian."
+            SyncMode.LIVESYNC -> "BooxDay opens Obsidian, which runs LiveSync's \"Sync now\" and comes back to BooxDay " +
+                "once it is done. Needs the Advanced URI plugin in Obsidian. The command is found by its name as " +
+                "Obsidian's command list shows it; with LiveSync in another language, type that name here."
             else -> "BooxDay opens Obsidian, and Obsidian Sync sends the changes while it is open."
         } + " This happens after Write Today's Note and Markdown export, and with Sync Obsidian Now; not after the " +
             "updates BooxDay makes on its own.",

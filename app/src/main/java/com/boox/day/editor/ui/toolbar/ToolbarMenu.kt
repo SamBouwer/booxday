@@ -462,7 +462,7 @@ fun ToolbarMenu(
                             scope.launch {
                                 val text = runCatching { DailyNotes.writeNote(context, noteDay, createMissing = true) }
                                     .onSuccess { withContext(Dispatchers.Main) { ObsidianSync.afterExplicitWrite(context) } }
-                                    .fold({ "Saved $it" }, { "Not saved: ${it.message ?: "the folder can't be written to"}" })
+                                    .fold({ ObsidianSync.savedText(context, it) }, { "Not saved: ${it.message ?: "the folder can't be written to"}" })
                                 snackManager.displaySnack(SnackConf(text = text, duration = SnackConf.DURATION_STANDARD))
                             }
                         }

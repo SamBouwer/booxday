@@ -65,7 +65,7 @@ class VaultSettingsTest {
         val changed = VaultSettings(
             enabled = true, folderTemplate = "Daily/{isoDate}.md", meetingsHeading = "Agenda", notesHeading = "Log",
             templatePath = "Templates/Daily.md", autoCreateNotes = true, syncMode = SyncMode.LIVESYNC,
-            vaultName = "Sam", liveSyncCommandId = "x:y", darkPictures = true
+            vaultName = "Sam", liveSyncCommand = "Sync: now", darkPictures = true
         )
         VaultSettingsStore.write(context, changed)
         assertEquals(changed, VaultSettingsStore.read(context))

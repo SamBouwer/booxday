@@ -44,9 +44,13 @@ data class VaultSettings(
     val syncMode: SyncMode = SyncMode.MANUAL,
     /** The vault's name in Obsidian, for obsidian:// links; blank means the picked folder's name. */
     val vaultName: String = "",
-    val liveSyncCommandId: String = DEFAULT_LIVESYNC_COMMAND,
-    /** Dec 2026: after LiveSync's sync, also its "Scan storage and database again" ([ObsidianSyncTrigger.SCAN_COMMAND]). */
-    val liveSyncScanAfter: Boolean = true,
+    /**
+     * LiveSync's sync command by its name as Obsidian lists it (Dec 2026: by name, Advanced URI waits
+     * for the command to finish before coming back; by id it doesn't).
+     */
+    val liveSyncCommand: String = DEFAULT_LIVESYNC_COMMAND,
+    /** Dec 2026: LiveSync's "Apply pending changes now" before and after the sync ([ObsidianSyncTrigger.APPLY_COMMAND]). */
+    val liveSyncApplyPending: Boolean = true,
 ) {
     /**
      * The folders and file name of [date]'s note in the vault, or null when [folderTemplate] can't
@@ -92,8 +96,8 @@ data class VaultSettings(
         const val DEFAULT_NOTES_HEADING = "# Memos"
         const val DEFAULT_TASKS_HEADING = "# Tasks"
 
-        /** "Self-hosted LiveSync: Sync now", as Advanced URI names it (checked Dec 2026). */
-        const val DEFAULT_LIVESYNC_COMMAND = "obsidian-livesync:livesync-replicate"
+        /** "Self-hosted LiveSync: Sync now", as Obsidian lists it (checked in LiveSync 1.0.57, Dec 2026). */
+        const val DEFAULT_LIVESYNC_COMMAND = "Self-hosted LiveSync: Sync now"
 
         /** {monthFolder} for [date], e.g. "12 - December". English, like the Periodic Notes default. */
         fun monthFolderFor(date: LocalDate): String =
@@ -131,8 +135,9 @@ object VaultSettingsStore {
             syncMode = p.getString("sync_mode", null)
                 ?.let { name -> SyncMode.entries.firstOrNull { it.name == name } } ?: d.syncMode,
             vaultName = p.getString("vault_name", null) ?: d.vaultName,
-            liveSyncCommandId = p.getString("livesync_command", null) ?: d.liveSyncCommandId,
-            liveSyncScanAfter = p.getBoolean("livesync_scan_after", d.liveSyncScanAfter),
+            // New keys (Dec 2026): the command is named now, not given by id
+            liveSyncCommand = p.getString("livesync_command_name", null) ?: d.liveSyncCommand,
+            liveSyncApplyPending = p.getBoolean("livesync_apply_pending", d.liveSyncApplyPending),
         )
     }
 
@@ -148,8 +153,8 @@ object VaultSettingsStore {
             .putBoolean("dark_pictures", settings.darkPictures)
             .putString("sync_mode", settings.syncMode.name)
             .putString("vault_name", settings.vaultName)
-            .putString("livesync_command", settings.liveSyncCommandId)
-            .putBoolean("livesync_scan_after", settings.liveSyncScanAfter)
+            .putString("livesync_command_name", settings.liveSyncCommand)
+            .putBoolean("livesync_apply_pending", settings.liveSyncApplyPending)
             .apply()
     }
 

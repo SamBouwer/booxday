@@ -23,30 +23,32 @@ class ObsidianSyncTriggerTest {
     }
 
     @Test
-    fun `LiveSync runs its sync command and comes back to BooxDay`() {
+    fun `LiveSync runs its sync command by name and comes back to BooxDay`() {
         assertEquals(
-            "obsidian://adv-uri?vault=Sam&commandid=obsidian-livesync%3Alivesync-replicate" +
+            "obsidian://adv-uri?vault=Sam&commandname=Self-hosted%20LiveSync%3A%20Sync%20now" +
                 "&x-success=booxday-obsidian%3A%2F%2Fsynced",
-            ObsidianSyncTrigger.uri(settings.copy(syncMode = SyncMode.LIVESYNC, liveSyncScanAfter = false), "Sam")
+            ObsidianSyncTrigger.uri(settings.copy(syncMode = SyncMode.LIVESYNC, liveSyncApplyPending = false), "Sam")
         )
     }
 
     @Test
-    fun `LiveSync can scan the files after its sync, then come back`() {
-        val scan = "obsidian://adv-uri?vault=Sam&commandid=obsidian-livesync%3Alivesync-scan-files" +
-            "&x-success=booxday-obsidian%3A%2F%2Fsynced"
+    fun `pending changes are applied before and after the sync, each step waited for`() {
+        fun step(name: String, then: String) = "obsidian://adv-uri?vault=Sam&commandname=" +
+            enc(name) + "&x-success=" + enc(then)
+        val apply = "Self-hosted LiveSync: Apply pending changes now"
         assertEquals(
-            "obsidian://adv-uri?vault=Sam&commandid=obsidian-livesync%3Alivesync-replicate&x-success=" +
-                java.net.URLEncoder.encode(scan, "UTF-8").replace("+", "%20"),
+            step(apply, step("Self-hosted LiveSync: Sync now", step(apply, "booxday-obsidian://synced"))),
             ObsidianSyncTrigger.uri(settings.copy(syncMode = SyncMode.LIVESYNC), "Sam")
         )
     }
 
     @Test
     fun `a blank command falls back to LiveSync's Sync now`() {
-        val uri = ObsidianSyncTrigger.uri(settings.copy(syncMode = SyncMode.LIVESYNC, liveSyncCommandId = " "), "Sam")
-        assertEquals(true, uri!!.contains("commandid=obsidian-livesync%3Alivesync-replicate"))
+        val uri = ObsidianSyncTrigger.uri(settings.copy(syncMode = SyncMode.LIVESYNC, liveSyncCommand = " ", liveSyncApplyPending = false), "Sam")
+        assertEquals(true, uri!!.contains("commandname=Self-hosted%20LiveSync%3A%20Sync%20now"))
     }
+
+    private fun enc(v: String) = java.net.URLEncoder.encode(v, "UTF-8").replace("+", "%20")
 
     @Test
     fun `no vault name, no link`() {

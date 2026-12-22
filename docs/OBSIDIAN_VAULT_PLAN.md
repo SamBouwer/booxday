@@ -93,7 +93,7 @@ Steps (each tested on the Note Air before the next):
   never for a note emptied completely (a sync gone wrong looks the same). A note without the Events or Memos heading
   gets it above BooxDay's part when there is something for it; groups under an old heading move to the configured
   one. Stray `booxday:start/end` lines (a sync merging two versions) are taken out.
-- 9d: target behaviour (stated 2026-12-22), replacing "meetings to the calendar" (now phase 10):
+- 9d: done 2026-12-22, tested on the Note Air. Target behaviour (stated 2026-12-22), replacing "meetings to the calendar" (now phase 10):
   - A day with something new in BooxDay gets its note in Obsidian on its own: with the default headings a new note
     has `# Events`, `# Memos`, `# Tasks`, in that order (a template missing them gets them added).
   - Tasks live under the Tasks heading (added to a note that lacks it): box, priority, due date (`📅 YYYY-MM-DD`,
@@ -103,8 +103,11 @@ Steps (each tested on the Note Air before the next):
 
 Sync Obsidian, read back (2026-12-22): the menu's Sync Obsidian passes the day shown; after BooxDay is back, today's
 note and that day's are read, then for two minutes each is read again as soon as its file changes (looked at every
-3 s), with "Updated from Obsidian" when something came back. With LiveSync, "Scan storage and database again" is
-chained after the sync command (setting, on by default), so the tablet's files match LiveSync's database. The memo
+3 s), with "Updated from Obsidian" when something came back. LiveSync's commands are run by name (Advanced URI's
+`commandname`), not id: Advanced URI awaits a named command before opening x-success, and starts one given by id
+without waiting, which brought BooxDay back before the sync was done (found in Advanced URI 2.2.1's code). The chain is
+"Apply pending changes now" → "Sync now" → "Apply pending changes now" → back to BooxDay (setting, on by default).
+"Scan storage and database again" is not used: it isn't awaited and needs LiveSync's advanced mode. The memo
 canvas reload is not held back by recent pen use (that reloader was made once, so nothing redrew later).
 BooxDay writes `.obsidian/snippets/booxday-hidden-config.css` (hides its ids while editing) when missing only.
 
@@ -125,7 +128,7 @@ BooxDay writes `.obsidian/snippets/booxday-hidden-config.css` (hides its ids whi
   encrypted, model for every job + per job with BooxDay's models as suggestions); handwriting recognition
   confirmed on the Note Air 2026-12-21
 - [ ] Phase 8: upstream issue + PRs
-- [ ] Phase 9: two-way sync (vault ↔ BooxDay) for tasks and memos; added 2026-12-21, steps 9a–9d
+- [x] Phase 9: two-way sync (vault ↔ BooxDay) for tasks and memos; added 2026-12-21, steps 9a–9d done 2026-12-22
 - [ ] Phase 10: events (how they sync is still to decide; was 9d "meetings to the calendar": new, edited and
   deleted Meetings lines to the connected calendar, with event ids in the note)
   - 10a: find out why connecting to Nextcloud (calendar, maybe tasks) fails with "Couldn't connect. Try again":
