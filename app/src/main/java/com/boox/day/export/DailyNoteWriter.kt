@@ -203,6 +203,11 @@ object DailyNoteWriter {
 
         val before = old
         val content = update(before?.decodeToString()).toByteArray(Charsets.UTF_8)
+        // Dec 2026: nothing changed, nothing written (no new file time for Obsidian's sync to pick up)
+        if (current != null && current.contentEquals(content) && before.contentEquals(content)) {
+            forget()
+            return
+        }
         if (before != null) {
             keepDir.mkdirs()
             // Publish only complete local copies. Never truncate the last good one.

@@ -36,6 +36,8 @@ object DailyNoteMarkdown {
      * [inVault] (Dec 2026): the part sits in the user's own Obsidian daily note, which shows the date
      * already, so it has no title and leaves out empty lists. The pages in [pagesInNotes] are in the
      * note's Notes section instead ([com.boox.day.vault]), and are left out here (keeping the numbers).
+     * The task list is headed [tasksHeading], and left out when [tasksInSection] (the note's own
+     * section has the tasks).
      */
     fun block(
         digest: DayDigest,
@@ -45,7 +47,9 @@ object DailyNoteMarkdown {
         memoWaitReason: String? = null,
         pageImages: Map<Int, String> = emptyMap(),
         inVault: Boolean = false,
-        pagesInNotes: Set<String> = emptySet()
+        pagesInNotes: Set<String> = emptySet(),
+        tasksHeading: String = "Tasks",
+        tasksInSection: Boolean = false
     ): String =
         buildString {
             appendLine(START)
@@ -67,21 +71,10 @@ object DailyNoteMarkdown {
                 appendLine()
             }
 
-            if (!inVault || digest.tasks.isNotEmpty()) appendLine("## Tasks")
-            if (digest.tasks.isEmpty() && !inVault) appendLine("No tasks.")
-            digest.tasks.forEach { task ->
-                val indent = if (task.isSubtask) "  " else ""
-                val box = if (task.completed) "[x]" else "[ ]"
-                val priority = if (task.priority.isNotEmpty()) "(${task.priority}) " else ""
-                val lines = (task.fullText ?: task.title)?.lines()?.map { it.trimEnd() }?.filter { it.isNotBlank() }
-                // Dec 2026: in a vault, the task's hidden id, so a box ticked in Obsidian goes back (TaskTicks)
-                val mark = if (inVault) " ${com.boox.day.vault.TaskTicks.mark(task.id)}" else ""
-                if (lines.isNullOrEmpty()) {
-                    appendLine("$indent- $box ${priority}_Handwritten task (not read yet)_$mark")
-                } else {
-                    appendLine("$indent- $box $priority${lines.first()}$mark")
-                    lines.drop(1).forEach { appendLine("$indent  $it") }
-                }
+            if (!tasksInSection) {
+                if (!inVault || digest.tasks.isNotEmpty()) appendLine("## ${tasksHeading.trimStart('#').trim()}")
+                if (digest.tasks.isEmpty() && !inVault) appendLine("No tasks.")
+                taskLines(digest, inVault).forEach(::appendLine)
             }
 
             val pages = shownPages(digest)
@@ -122,6 +115,24 @@ object DailyNoteMarkdown {
             appendLine()
             append(END)
         }
+
+    /** [digest]'s tasks as list items; [inVault], each with its hidden id (Dec 2026, [com.boox.day.vault.TaskTicks]). */
+    fun taskLines(digest: DayDigest, inVault: Boolean): List<String> = buildList {
+        digest.tasks.forEach { task ->
+            val indent = if (task.isSubtask) "  " else ""
+            val box = if (task.completed) "[x]" else "[ ]"
+            val priority = if (task.priority.isNotEmpty()) "(${task.priority}) " else ""
+            val lines = (task.fullText ?: task.title)?.lines()?.map { it.trimEnd() }?.filter { it.isNotBlank() }
+            // Dec 2026: in a vault, the task's hidden id, so a box ticked in Obsidian goes back (TaskTicks)
+            val mark = if (inVault) " ${com.boox.day.vault.TaskTicks.mark(task.id)}" else ""
+            if (lines.isNullOrEmpty()) {
+                add("$indent- $box ${priority}_Handwritten task (not read yet)_$mark")
+            } else {
+                add("$indent- $box $priority${lines.first()}$mark")
+                lines.drop(1).forEach { add("$indent  $it") }
+            }
+        }
+    }
 
     /** The memo pages a note lists; [block] numbers them in this order. */
     fun shownPages(digest: DayDigest): List<DigestMemoPage> =

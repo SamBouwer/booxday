@@ -91,6 +91,12 @@ class SafVault(private val context: Context, private val tree: Uri) {
         }
     }
 
+    /** Deletes the file at [path] (a picture BooxDay wrote, Dec 2026); false when there is none. */
+    fun delete(path: List<String>): Boolean = synchronized(LOCK) {
+        val doc = find(path) ?: return false
+        DocumentsContract.deleteDocument(resolver, doc)
+    }
+
     /** What is in the folder at [folders] (the vault itself when empty): names, and whether each is a folder. Empty when missing. */
     fun list(folders: List<String>): List<Pair<String, Boolean>> = retryingStaleFolders {
         val folder = folder(folders, create = false) ?: return@retryingStaleFolders emptyList()

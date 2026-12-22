@@ -59,6 +59,17 @@ object VaultPagePictures {
                 Log.w(TAG, "No picture of page ${page.pageId}: ${e.message}")
             }
         }
+        // Dec 2026: a page whose ink is gone (converted to text) takes its pictures along
+        digest.memoPages.filter { !it.hasInk && !it.hasPicture }.forEach { page ->
+            listOf(
+                page.pageId to DiagramPaths.memoPictureName(digest.date, page.pageId),
+                "${page.pageId} dark" to DiagramPaths.memoPictureName(digest.date, page.pageId, dark = true)
+            ).filter { (key, _) -> prefs.contains(key) }.forEach { (key, name) ->
+                runCatching { files.delete(folder + name) }
+                    .onSuccess { prefs.edit().remove(key).apply(); Log.i(TAG, "Deleted ${(folder + name).joinToString("/")}") }
+                    .onFailure { Log.w(TAG, "Couldn't delete ${name}: ${it.message}") }
+            }
+        }
         if (dark && pictures.isNotEmpty()) writeSnippet(files)
         return pictures
     }

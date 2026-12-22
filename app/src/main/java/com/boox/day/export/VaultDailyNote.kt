@@ -5,6 +5,8 @@ import com.boox.day.today.DigestEvent
 import com.boox.day.today.DigestMemoPage
 import com.boox.day.vault.MeetingEntry
 import com.boox.day.vault.NoteMemos
+import com.boox.day.vault.NoteTasks
+import com.boox.day.vault.removeNoteLines
 import com.boox.day.vault.PagePicture
 import com.boox.day.vault.SectionHeading
 import com.boox.day.vault.VaultSettings
@@ -25,17 +27,20 @@ import java.util.Locale
  * - each memo page is a group of bullets in the Notes section: its picture, then its text. The
  *   group follows the page until the user edits it ([writeOwnedNotes]); the edit then corrects
  *   the page's text ([VaultNoteMemos]);
- * - the rest (all-day events, tasks, pages not read yet) stays in BooxDay's own part of the note.
+ * - tasks go to the Tasks section ([NoteTasks.writeTaskSection]);
+ * - the rest (all-day events, pages not read yet) stays in BooxDay's own part of the note.
  * A section whose heading the note doesn't have is left to BooxDay's part as well.
  */
 object VaultDailyNote {
 
     /** The note with its sections brought up to date, and what is in them (so BooxDay's part leaves it out). */
-    data class Update(val note: String, val eventsInMeetings: Set<String>, val pagesInNotes: Set<String>)
+    data class Update(val note: String, val eventsInMeetings: Set<String>, val pagesInNotes: Set<String>, val tasksInSection: Boolean = false)
 
     /**
      * [pictures]: page id to the page's picture in the vault ([VaultPagePictures]). [overwrite]: pages
-     * whose group was edited in Obsidian, but changed later in BooxDay ([VaultNoteMemos]).
+     * whose group was edited in Obsidian, but changed later in BooxDay ([VaultNoteMemos]). [absorbed]:
+     * the user's own lines in the Notes section that have just become text on a memo page (they
+     * come back as that page's bullets).
      */
     fun update(
         note: String,
@@ -43,9 +48,14 @@ object VaultDailyNote {
         settings: VaultSettings,
         zone: ZoneId = ZoneId.systemDefault(),
         pictures: Map<String, PagePicture> = emptyMap(),
-        overwrite: Set<String> = emptySet()
+        overwrite: Set<String> = emptySet(),
+        absorbed: List<String> = emptyList()
     ): Update {
         var text = note
+
+        // Dec 2026: the note's own Tasks section, when it has one, holds the tasks
+        val tasksInSection = NoteTasks.writeTaskSection(text, settings.tasksHeading, DailyNoteMarkdown.taskLines(digest, inVault = true))
+            ?.also { text = it } != null
 
         val meetings = digest.events.mapNotNull { event -> meetingOf(event, digest.date, zone)?.let { event.id to it } }
         val eventsInMeetings = addMissingMeetings(text, meetings.map { it.second }, settings.meetingsHeading)
@@ -58,6 +68,7 @@ object VaultDailyNote {
         val pagesInNotes = mutableSetOf<String>()
         val heading = settings.notesHeading
         if (SectionHeading.bodyRange(text.lines(), heading) != null) {
+            if (absorbed.isNotEmpty()) text = removeNoteLines(text, absorbed, heading)
             // A page deleted in BooxDay takes its bullets along
             val pageIds = digest.memoPages.mapTo(mutableSetOf()) { it.pageId }
             ownersInNotes(text, heading).filter { it !in pageIds }.forEach { gone ->
@@ -75,7 +86,7 @@ object VaultDailyNote {
                 }
             }
         }
-        return Update(text, eventsInMeetings, pagesInNotes)
+        return Update(text, eventsInMeetings, pagesInNotes, tasksInSection)
     }
 
     /**

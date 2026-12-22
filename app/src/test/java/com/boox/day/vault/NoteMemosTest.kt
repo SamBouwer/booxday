@@ -10,7 +10,7 @@ import org.junit.Test
 /** Memo page words corrected in Obsidian (Dec 2026, phase 9c). */
 class NoteMemosTest {
 
-    private val heading = VaultSettings.DEFAULT_NOTES_HEADING
+    private val heading = "# 📝 Notes"
     private val note = "# 📝 Notes\n- mine\n---\n# Other\n"
     private val bullets = listOf("- ![[attachments/p1.png]]", "- Buy mlik", "- Call Anna", "- Typed box")
 

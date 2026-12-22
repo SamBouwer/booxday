@@ -8,7 +8,7 @@ import org.junit.Test
 /** Reading and adding meetings in the daily note's Meetings section (Dec 2026). */
 class MeetingsSectionTest {
 
-    private val heading = VaultSettings.DEFAULT_MEETINGS_HEADING
+    private val heading = "# 👥 Meetings"
 
     // A real daily note, with its bullets and tab indents as written
     private val realDailyNote = """
@@ -134,7 +134,7 @@ class MeetingsSectionTest {
 /** Adding the day's events to the Meetings section, add-only (Dec 2026). */
 class AddMissingMeetingsTest {
 
-    private val heading = VaultSettings.DEFAULT_MEETINGS_HEADING
+    private val heading = "# 👥 Meetings"
 
     @Test
     fun `adds only meetings that aren't there, by start time and title`() {

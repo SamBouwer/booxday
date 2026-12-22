@@ -41,10 +41,10 @@ object VaultNoteTasks {
      * Takes what was changed in Obsidian in [note] (of [date], saved at [noteModifiedMs]) into the
      * tasks; true when something changed (the note then needs writing, to show it with BooxDay's ids).
      */
-    suspend fun pull(context: Context, date: LocalDate, note: String?, noteModifiedMs: Long): Boolean {
+    suspend fun pull(context: Context, date: LocalDate, note: String?, noteModifiedMs: Long, heading: String): Boolean {
         if (note == null) return false
         val written = written(context, date)
-        val lines = NoteTasks.lines(note)
+        val lines = NoteTasks.lines(note, heading)
         // Nothing reads otherwise than written: no need to look at the tasks
         val differing = lines.filter { line ->
             val was = line.id?.let { written[it] } ?: return@filter line.id == null && line.text != null
@@ -120,10 +120,9 @@ object VaultNoteTasks {
             val today = LocalDate.now()
             val path = settings.notePath(today) ?: return
             val (note, modified) = SafVault(app, tree).readWithModified(path) ?: return
-            val tasksChanged = pull(app, today, note, modified)
-            // A memo group corrected from, or given way to BooxDay's newer words, is written again at once
-            val memos = VaultNoteMemos.pull(app, today, note, modified, settings.notesHeading)
-            if (tasksChanged || memos.overwrite.isNotEmpty()) DailyNotes.writeNote(app, today)
+            val tasksChanged = pull(app, today, note, modified, settings.tasksHeading)
+            // Memo edits and lines are taken by the write itself, which then takes them out of the note
+            if (tasksChanged || VaultNoteMemos.pending(note, settings.notesHeading)) DailyNotes.writeNote(app, today)
         }.onFailure { Log.w(TAG, "Couldn't take today's note's edits: ${it.message}") }
     }
 

@@ -22,6 +22,8 @@ import com.boox.day.vault.VaultSettingsStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.Duration
 import java.time.LocalDate
@@ -124,14 +126,15 @@ object DailyNotes {
         vault: VaultSettings,
         use24Hour: Boolean,
         createMissing: Boolean
-    ): String {
+    ): String = vaultWrites.withLock {
+        // One at a time: lines taken from the note must be out of it before it is read again
         val tree = DailyNoteWriter.chosenFolder(context) ?: throw VaultNotUsable("choose the vault folder first")
         val path = vault.notePath(loaded.date) ?: throw VaultNotUsable("the note path in Preferences can't be used")
         val files = SafVault(context, tree)
         // Edits made in Obsidian go to the tasks and memo pages first, so this write keeps them
         // (VaultNoteTasks, VaultNoteMemos)
         val current = runCatching { files.readWithModified(path) }.getOrNull()
-        val tasksChanged = VaultNoteTasks.pull(context, loaded.date, current?.first, current?.second ?: 0L)
+        val tasksChanged = VaultNoteTasks.pull(context, loaded.date, current?.first, current?.second ?: 0L, vault.tasksHeading)
         val memos = VaultNoteMemos.pull(context, loaded.date, current?.first, current?.second ?: 0L, vault.notesHeading)
         val digest = if (tasksChanged || memos.corrected.isNotEmpty()) {
             DayDigestLoader(context).load(loaded.date, withMemoText = true, withFullTaskText = true, withWidgetRevision = true)
@@ -144,18 +147,21 @@ object DailyNotes {
             val note = existing
                 ?: if (createMissing || vault.autoCreateNotes) vault.newNote(digest.date, readTemplate(files, vault))
                 else throw NoteNotInVault(path.joinToString("/"))
-            val update = VaultDailyNote.update(note, digest, vault, pictures = pictures, overwrite = memos.overwrite)
+            val update = VaultDailyNote.update(note, digest, vault, pictures = pictures, overwrite = memos.overwrite, absorbed = memos.absorbed)
             val block = DailyNoteMarkdown.block(
                 digest.copy(events = digest.events.filter { it.id !in update.eventsInMeetings }),
                 use24Hour,
                 memoWaitReason = IndexingStatus.waitingFor.value?.shortText,
                 pageImages = DailyNoteMarkdown.imagesIn(existing),
                 inVault = true,
-                pagesInNotes = update.pagesInNotes
+                pagesInNotes = update.pagesInNotes,
+                tasksHeading = vault.tasksHeading,
+                tasksInSection = update.tasksInSection
             )
             // Made on its own (not asked for), a note needs something of BooxDay's in it
             if (existing == null && !createMissing && update.eventsInMeetings.isEmpty() &&
-                update.pagesInNotes.isEmpty() && DailyNoteMarkdown.isEmpty(block)
+                update.pagesInNotes.isEmpty() && DailyNoteMarkdown.isEmpty(block) &&
+                !(update.tasksInSection && digest.tasks.isNotEmpty())
             ) throw NoteNotInVault(path.joinToString("/"))
             // Everything in the user's own sections: no BooxDay part left over
             if (DailyNoteMarkdown.isEmpty(block)) DailyNoteMarkdown.withoutBlock(update.note)
@@ -163,8 +169,10 @@ object DailyNotes {
         }
         VaultNoteTasks.remember(context, digest)
         VaultNoteMemos.remember(context, digest)
-        return path.joinToString("/")
+        path.joinToString("/")
     }
+
+    private val vaultWrites = Mutex()
 
     /** The Templater template's text, or null: none set, or it can't be read (the note then gets the headings only). */
     private fun readTemplate(files: SafVault, vault: VaultSettings): String? {

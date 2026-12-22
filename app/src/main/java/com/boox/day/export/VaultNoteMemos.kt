@@ -1,18 +1,24 @@
 package com.boox.day.export
 
 import android.content.Context
+import com.boox.day.SCREEN_HEIGHT
+import com.boox.day.SCREEN_WIDTH
 import com.boox.day.data.db.AppDatabase
+import com.boox.day.data.db.DayPageRepository
+import com.boox.day.data.db.TextAnnotation
 import com.boox.day.data.db.TextAnnotationRepository
 import com.boox.day.data.db.UnifiedOcrRepository
 import com.boox.day.devicesync.LiveCanvasReloader
 import com.boox.day.devicesync.RemoteApplySummary
 import com.boox.day.diagnostics.Log
+import com.boox.day.meetings.MeetingRecapSaver
 import com.boox.day.ocr.TextAnnotationIndexer
 import com.boox.day.ocr.model.OcrSource
 import com.boox.day.today.DayDigest
 import com.boox.day.vault.NoteMemos
 import com.boox.day.vault.NoteMemos.Part
 import com.boox.day.vault.editedOwnedGroups
+import com.boox.day.vault.unownedNoteLines
 import java.time.LocalDate
 
 /**
@@ -26,14 +32,31 @@ object VaultNoteMemos {
     private const val PREFS = "vault_memo_parts"
     private const val KEEP_DAYS = 62L
 
-    /** [overwrite]: pages whose group is written again: corrected from it, or BooxDay's change is the newer. */
-    data class Pulled(val corrected: Set<String> = emptySet(), val overwrite: Set<String> = emptySet())
+    /**
+     * [corrected]: pages changed from the note; [overwrite]: pages whose group is written again
+     * (corrected from it, or BooxDay's change is the newer); [absorbed]: the user's own lines that
+     * became a text box, to take out of the note (the page's group shows them).
+     */
+    data class Pulled(
+        val corrected: Set<String> = emptySet(),
+        val overwrite: Set<String> = emptySet(),
+        val absorbed: List<String> = emptyList()
+    )
 
-    /** Takes the memo groups edited in [note] (of [date], saved at [noteModifiedMs]) into the pages. */
+    /** True when [note] has something for [pull]: an edited group, or lines of the user's own. */
+    fun pending(note: String, heading: String): Boolean =
+        editedOwnedGroups(note, heading).isNotEmpty() || unownedNoteLines(note, heading).isNotEmpty()
+
+    /**
+     * Takes the memo groups edited in [note] (of [date], saved at [noteModifiedMs]) into the pages, and
+     * the user's own lines in the Notes section into a text box on the day's last memo page. Only
+     * right before the note is written ([DailyNotes]), which takes those lines out.
+     */
     suspend fun pull(context: Context, date: LocalDate, note: String?, noteModifiedMs: Long, heading: String): Pulled {
         if (note == null) return Pulled()
         val edited = editedOwnedGroups(note, heading)
-        if (edited.isEmpty()) return Pulled()
+        val own = unownedNoteLines(note, heading)
+        if (edited.isEmpty() && own.isEmpty()) return Pulled()
 
         val pageIds = AppDatabase.getDatabase(context).dayPageDao().getByDate(date.toString())?.pageIds.orEmpty()
         val written = written(context, date)
@@ -53,12 +76,64 @@ object VaultNoteMemos {
                 NoteMemos.Outcome.Unclear, null -> Unit
             }
         }
+        val absorbed = if (own.isEmpty()) emptyList() else {
+            val text = own.flatMap(NoteMemos::textLines).joinToString("\n")
+            runCatching { addText(context, date, text) }
+                .onSuccess { pageId ->
+                    corrected += pageId
+                    Log.i(TAG, "$date: ${own.size} line(s) from the note added to page $pageId")
+                }
+                .onFailure { Log.w(TAG, "$date: the note's own lines couldn't be added: ${it.message}") }
+                .map { own }.getOrDefault(emptyList())
+        }
         if (corrected.isNotEmpty()) {
             LiveCanvasReloader(context, AppDatabase.getDatabase(context)).onRemoteApplyCommitted(
                 RemoteApplySummary(modifiedPageIds = corrected, modifiedMemoDays = setOf(date.toString()))
             )
         }
-        return Pulled(corrected, overwrite)
+        return Pulled(corrected, overwrite, absorbed)
+    }
+
+    /**
+     * [text] as a typed text box on the day's last memo page, under what is on it (a new page when it
+     * doesn't fit, a first page when the day has none). The page's id. A box with these words there
+     * already (made before a write that failed) is not made again.
+     */
+    private suspend fun addText(context: Context, date: LocalDate, text: String): String {
+        val db = AppDatabase.getDatabase(context)
+        val dayPages = DayPageRepository(context)
+        val day = date.toString()
+        val last = db.dayPageDao().getByDate(day)?.pageIds?.lastOrNull() ?: dayPages.getOrCreatePageForDate(day)
+        val boxes = db.textAnnotationDao().getForPageNow(last)
+        if (boxes.any { NoteMemos.normalize(it.content) == NoteMemos.normalize(text) }) return last
+
+        val width = SCREEN_WIDTH - 2 * MeetingRecapSaver.MARGIN
+        val height = MeetingRecapSaver.height(text, width)
+        val below = (listOfNotNull(db.strokeDao().maxBottomForPage(last)) + boxes.map { it.y + it.height }).maxOrNull()
+        var y = below?.plus(MeetingRecapSaver.MARGIN) ?: MeetingRecapSaver.MARGIN
+        var pageId = last
+        if (y + height > SCREEN_HEIGHT - MeetingRecapSaver.MARGIN) {
+            // The new page doesn't take the user from the page they have open
+            val open = db.dayPageDao().getByDate(day)?.openPageId
+            pageId = dayPages.createNewPageForDate(day)
+            open?.let { dayPages.setOpenPageId(day, it) }
+            y = MeetingRecapSaver.MARGIN
+        }
+        val box = TextAnnotation(
+            content = text,
+            x = MeetingRecapSaver.MARGIN,
+            y = y,
+            width = width,
+            height = height,
+            fontSize = MeetingRecapSaver.FONT_SIZE,
+            padding = 0f,
+            pageId = pageId,
+            sourceType = "typed"
+        )
+        db.textAnnotationDao().insert(box)
+        TextAnnotationIndexer.getInstanceOrNull()?.onAnnotationChanged(box)
+        dayPages.invalidatePageCache(day)
+        return pageId
     }
 
     /** The page's reading or one of its text boxes ([partId]) gets [text]; false when it is gone. */

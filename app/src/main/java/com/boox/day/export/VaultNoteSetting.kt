@@ -81,18 +81,28 @@ fun VaultNoteSetting() {
             fontSize = EInkTheme.Typography.bodySmall,
             color = EInkTheme.Colors.primary
         )
-        Field("Meetings heading", settings.meetingsHeading, VaultSettings.DEFAULT_MEETINGS_HEADING) {
+        Field("Events heading", settings.meetingsHeading, VaultSettings.DEFAULT_MEETINGS_HEADING) {
             change(settings.copy(meetingsHeading = it))
         }
-        Field("Notes heading", settings.notesHeading, VaultSettings.DEFAULT_NOTES_HEADING) {
+        Field("Memos heading", settings.notesHeading, VaultSettings.DEFAULT_NOTES_HEADING) {
             change(settings.copy(notesHeading = it))
         }
+        Field("Tasks heading", settings.tasksHeading, VaultSettings.DEFAULT_TASKS_HEADING) {
+            change(settings.copy(tasksHeading = it))
+        }
+        Text(
+            text = "Events, tasks and memos go into the note's sections with these headings (any level, case " +
+                "ignored). Lines you type there go back to BooxDay. Tasks without their section stay in BooxDay's " +
+                "own part of the note.",
+            fontSize = EInkTheme.Typography.bodySmall,
+            color = EInkTheme.Colors.darkGray
+        )
         Field("Template for new notes (Templater)", settings.templatePath, "Templates/Daily note.md") {
             change(settings.copy(templatePath = it))
         }
         Text(
             text = "A path in the vault. BooxDay fills in its dates and title (tp.date, tp.file.title) and leaves " +
-                "out what only Obsidian can run. Without a template, a new note gets the two headings.",
+                "out what only Obsidian can run. Without a template, a new note gets the three headings.",
             fontSize = EInkTheme.Typography.bodySmall,
             color = EInkTheme.Colors.darkGray
         )

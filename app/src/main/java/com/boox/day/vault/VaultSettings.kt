@@ -30,6 +30,8 @@ data class VaultSettings(
     val folderTemplate: String = DEFAULT_TEMPLATE,
     val meetingsHeading: String = DEFAULT_MEETINGS_HEADING,
     val notesHeading: String = DEFAULT_NOTES_HEADING,
+    /** Dec 2026: a section with this heading gets BooxDay's tasks; without it they stay in BooxDay's part. */
+    val tasksHeading: String = DEFAULT_TASKS_HEADING,
     /** The Templater template for new notes, in the vault ("Templates/Daily.md"); blank for none. */
     val templatePath: String = "",
     /** Background writes may make a missing note (from the template). Off: they wait for the user. */
@@ -56,9 +58,9 @@ data class VaultSettings(
     /** The template's folders and file name in the vault, or null when none is set (or it isn't usable). */
     fun templateFile(): List<String>? = vaultPath(templatePath)
 
-    /** A new note without a template: the two section headings. */
+    /** A new note without a template: the section headings. */
     fun defaultNoteScaffold(): String =
-        "${SectionHeading.asHeading(meetingsHeading)}\n\n${SectionHeading.asHeading(notesHeading)}\n"
+        listOf(meetingsHeading, tasksHeading, notesHeading).joinToString("\n\n", postfix = "\n") { SectionHeading.asHeading(it) }
 
     /**
      * A new note for [date] (Dec 2026): [template] (the template file's text, null for none) filled
@@ -80,8 +82,10 @@ data class VaultSettings(
     companion object {
         /** The Periodic Notes layout: Periodic Notes/Daily Notes/2026/12 - December/2026-12-21.md */
         const val DEFAULT_TEMPLATE = "Periodic Notes/Daily Notes/{year}/{monthFolder}/{isoDate}.md"
-        const val DEFAULT_MEETINGS_HEADING = "# 👥 Meetings"
-        const val DEFAULT_NOTES_HEADING = "# 📝 Notes"
+        // BooxDay's own names (Dec 2026; obsidian-calendar-memo had "# 👥 Meetings" and "# 📝 Notes")
+        const val DEFAULT_MEETINGS_HEADING = "# Events"
+        const val DEFAULT_NOTES_HEADING = "# Memos"
+        const val DEFAULT_TASKS_HEADING = "# Tasks"
 
         /** "Self-hosted LiveSync: Sync now", as Advanced URI names it (checked Dec 2026). */
         const val DEFAULT_LIVESYNC_COMMAND = "obsidian-livesync:livesync-replicate"
@@ -115,6 +119,7 @@ object VaultSettingsStore {
             folderTemplate = p.getString("folder_template", null) ?: d.folderTemplate,
             meetingsHeading = p.getString("meetings_heading", null) ?: d.meetingsHeading,
             notesHeading = p.getString("notes_heading", null) ?: d.notesHeading,
+            tasksHeading = p.getString("tasks_heading", null) ?: d.tasksHeading,
             templatePath = p.getString("template_path", null) ?: d.templatePath,
             autoCreateNotes = p.getBoolean("auto_create", d.autoCreateNotes),
             darkPictures = p.getBoolean("dark_pictures", d.darkPictures),
@@ -131,6 +136,7 @@ object VaultSettingsStore {
             .putString("folder_template", settings.folderTemplate)
             .putString("meetings_heading", settings.meetingsHeading)
             .putString("notes_heading", settings.notesHeading)
+            .putString("tasks_heading", settings.tasksHeading)
             .putString("template_path", settings.templatePath)
             .putBoolean("auto_create", settings.autoCreateNotes)
             .putBoolean("dark_pictures", settings.darkPictures)

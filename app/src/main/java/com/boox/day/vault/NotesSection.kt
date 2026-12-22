@@ -83,3 +83,25 @@ fun writeOwnedNotes(noteContent: String, owner: String, bullets: List<String>, h
     lines.addAll(owned.first(), marked)
     return lines.joinToString("\n")
 }
+
+/**
+ * The user's own lines in the Notes section (Dec 2026, phase 9c: they go to BooxDay, decided
+ * 2026-12-22): not blank, not BooxDay's, and not a picture (those stay in the note as they are).
+ */
+fun unownedNoteLines(noteContent: String, heading: String): List<String> {
+    val lines = noteContent.lines()
+    val body = SectionHeading.bodyRange(lines, heading) ?: return emptyList()
+    return body.map { lines[it] }.filter { line ->
+        line.isNotBlank() && ownerOf(line) == null && !line.trim().removePrefix("- ").removePrefix("* ").startsWith("![")
+    }
+}
+
+/** The note without [removed] (each line once) in its Notes section. */
+fun removeNoteLines(noteContent: String, removed: List<String>, heading: String): String {
+    val lines = noteContent.lines().toMutableList()
+    val body = SectionHeading.bodyRange(lines, heading) ?: return noteContent
+    val left = removed.toMutableList()
+    val drop = body.filter { left.remove(lines[it]) }
+    drop.asReversed().forEach { lines.removeAt(it) }
+    return lines.joinToString("\n")
+}

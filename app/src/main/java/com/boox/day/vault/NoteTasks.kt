@@ -1,7 +1,7 @@
 package com.boox.day.vault
 
 /**
- * The Tasks list in BooxDay's part of a daily note, read back (Dec 2026, phase 9b): text and
+ * The task list of a daily note (its own section, or BooxDay's part), read back (Dec 2026, phase 9b): text and
  * priority edited in Obsidian go to the task, and a line typed there without BooxDay's id becomes a
  * new task. Ticks: [TaskTicks]. A task line deleted in Obsidian is not a delete (decided 2026-12-21):
  * the next write brings it back.
@@ -30,15 +30,13 @@ object NoteTasks {
         text?.lines()?.map { it.trim() }?.filter { it.isNotEmpty() }?.joinToString("\n")?.ifEmpty { null }
 
     /**
-     * The task lines under "## Tasks" in BooxDay's part of [note], with the lines BooxDay indents
-     * under a task (the rest of its words). Empty when the note has no such list.
+     * The task lines of the note's task list: the user's own section with [heading] when the note
+     * has one (Dec 2026), else the list in BooxDay's part. With the lines BooxDay indents under a
+     * task (the rest of its words). Empty when the note has no such list.
      */
-    fun lines(note: String): List<Line> {
+    fun lines(note: String, heading: String = VaultSettings.DEFAULT_TASKS_HEADING): List<Line> {
         val all = note.lines()
-        val start = all.indexOfFirst { it.trim() == START }
-        if (start < 0) return emptyList()
-        val end = all.withIndex().indexOfFirst { (i, line) -> i > start && line.trim() == END }.takeIf { it >= 0 } ?: all.size
-        val heading = (start + 1 until end).firstOrNull { all[it].trim().equals("## Tasks", ignoreCase = true) } ?: return emptyList()
+        val range = listRange(all, heading) ?: return emptyList()
 
         val found = mutableListOf<Line>()
         val more = mutableListOf<String>()
@@ -51,9 +49,8 @@ object NoteTasks {
             current = null
             more.clear()
         }
-        for (i in heading + 1 until end) {
+        for (i in range) {
             val line = all[i]
-            if (line.startsWith("#")) break  // the next list (Memos, …)
             val item = ITEM.find(line)
             when {
                 item != null -> {
@@ -66,6 +63,47 @@ object NoteTasks {
         }
         finish()
         return found
+    }
+
+    /** The task list's lines in [all]: the user's section with [heading], else the list in BooxDay's part. */
+    private fun listRange(all: List<String>, heading: String): IntRange? {
+        SectionHeading.bodyRange(all, heading)?.let { return it }
+        val start = all.indexOfFirst { it.trim() == START }
+        if (start < 0) return null
+        val end = all.withIndex().indexOfFirst { (i, line) -> i > start && line.trim() == END }.takeIf { it >= 0 } ?: all.size
+        // "## Tasks" before the heading could be chosen (Dec 2026)
+        val list = (start + 1 until end).firstOrNull {
+            SectionHeading.matches(all[it], heading) || all[it].trim().equals("## Tasks", ignoreCase = true)
+        } ?: return null
+        val stop = (list + 1 until end).firstOrNull { all[it].startsWith("#") } ?: end
+        return list + 1 until stop
+    }
+
+    /**
+     * [taskLines] (as [com.boox.day.export.DailyNoteMarkdown.taskLines] writes them) as the task list
+     * of the user's section with [heading] (Dec 2026): in place of the task items there (each one the
+     * user typed has become a BooxDay task by then, [changes]), or at the section's end. The section's
+     * other lines stay. Null when the note has no such section.
+     */
+    fun writeTaskSection(note: String, heading: String, taskLines: List<String>): String? {
+        val lines = note.lines().toMutableList()
+        val body = SectionHeading.bodyRange(lines, heading) ?: return null
+        val items = mutableListOf<Int>()
+        var inItem = false
+        for (i in body) {
+            val line = lines[i]
+            inItem = when {
+                ITEM.matches(line) -> true
+                inItem && line.isNotBlank() && line.first().isWhitespace() -> true
+                else -> false
+            }
+            if (inItem) items += i
+        }
+        if (items.map { lines[it] } == taskLines) return note
+        val at = items.firstOrNull() ?: backOverBlankLines(lines, body.last + 1, body.first)
+        items.asReversed().forEach { lines.removeAt(it) }
+        lines.addAll(at, taskLines)
+        return lines.joinToString("\n")
     }
 
     private fun parseItem(box: String, rest: String): Line {

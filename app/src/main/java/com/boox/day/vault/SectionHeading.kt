@@ -50,10 +50,18 @@ object SectionHeading {
 
     /**
      * The lines under [heading] in [lines], as `[start, end)`: from the line after the heading to
-     * the next heading or `---`. Null when the note has no such heading.
+     * the next heading or `---`. Null when the note has no such heading. Headings in BooxDay's own
+     * part are not the user's sections (Dec 2026: it has "## Tasks" and "## Memos" too).
      */
     fun bodyRange(lines: List<String>, heading: String): IntRange? {
-        val headingIndex = lines.indexOfFirst { matches(it, heading) }
+        var inBlock = false
+        val headingIndex = lines.indexOfFirst { line ->
+            when (line.trim()) {
+                DailyNoteMarkdown.START -> inBlock = true
+                DailyNoteMarkdown.END -> inBlock = false
+            }
+            !inBlock && matches(line, heading)
+        }
         if (headingIndex == -1) return null
         val end = (headingIndex + 1 until lines.size).firstOrNull { isSectionBoundary(lines[it]) } ?: lines.size
         return headingIndex + 1 until end

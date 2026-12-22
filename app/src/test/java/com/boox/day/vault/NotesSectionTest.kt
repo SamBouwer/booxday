@@ -7,7 +7,7 @@ import org.junit.Test
 /** Reading and adding bullets in the daily note's Notes section (Dec 2026). */
 class NotesSectionTest {
 
-    private val heading = VaultSettings.DEFAULT_NOTES_HEADING
+    private val heading = "# 📝 Notes"
 
     @Test
     fun `appends under the heading, after the bullets already there`() {
@@ -54,7 +54,7 @@ class NotesSectionTest {
 /** BooxDay's own bullets in the Notes section (Dec 2026): replaced in place, left alone once the user edits them. */
 class OwnedNotesTest {
 
-    private val heading = VaultSettings.DEFAULT_NOTES_HEADING
+    private val heading = "# 📝 Notes"
     private val note = "# 📝 Notes\n- mine\n---\n# Other\n"
 
     private fun write(content: String, bullets: List<String>, owner: String = "p1") =
