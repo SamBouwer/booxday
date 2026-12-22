@@ -101,6 +101,13 @@ Steps (each tested on the Note Air before the next):
     back; a line whose syntax is broken (no longer a task line in the list) counts as deleted.
   - Memos: text and handwriting (pictures) to Obsidian, edits both ways (9c).
 
+Sync Obsidian, read back (2026-12-22): the menu's Sync Obsidian passes the day shown; after BooxDay is back, today's
+note and that day's are read, then for two minutes each is read again as soon as its file changes (looked at every
+3 s), with "Updated from Obsidian" when something came back. With LiveSync, "Scan storage and database again" is
+chained after the sync command (setting, on by default), so the tablet's files match LiveSync's database. The memo
+canvas reload is not held back by recent pen use (that reloader was made once, so nothing redrew later).
+BooxDay writes `.obsidian/snippets/booxday-hidden-config.css` (hides its ids while editing) when missing only.
+
 ## Progress
 
 - [x] Phase 1: vault layer (SAF): done, live-tested on the Note Air 2026-12-21
@@ -121,7 +128,9 @@ Steps (each tested on the Note Air before the next):
 - [ ] Phase 9: two-way sync (vault ↔ BooxDay) for tasks and memos; added 2026-12-21, steps 9a–9d
 - [ ] Phase 10: events (how they sync is still to decide; was 9d "meetings to the calendar": new, edited and
   deleted Meetings lines to the connected calendar, with event ids in the note)
-  - 10a: find out why connecting to Nextcloud (calendar, maybe tasks) fails with "Couldn't connect. Try again"
+  - 10a: find out why connecting to Nextcloud (calendar, maybe tasks) fails with "Couldn't connect. Try again":
+    done 2026-12-22: the well-known redirect to http (handled in BooxDay) and the proxy's `Upgrade` header
+    (fixed in the proxy), see ISSUES.md
   below. Starting point: the task-tick code (built, not working yet: a box ticked in Obsidian did not reach
   BooxDay after Sync Obsidian Now)
 

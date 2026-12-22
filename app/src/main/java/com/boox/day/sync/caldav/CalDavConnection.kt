@@ -6,6 +6,7 @@ import at.bitfire.dav4jvm.DavResource
 import at.bitfire.dav4jvm.Property
 import at.bitfire.dav4jvm.Response
 import at.bitfire.dav4jvm.XmlUtils
+import at.bitfire.dav4jvm.exception.DavException
 import at.bitfire.dav4jvm.exception.HttpException
 import at.bitfire.dav4jvm.property.CalendarColor
 import at.bitfire.dav4jvm.property.CalendarData
@@ -61,6 +62,10 @@ internal class CalDavConnection(
         class UntrustedCertificate(val sha256: String, val subject: String) : Failure("The server's certificate isn't trusted")
         class Offline(cause: Throwable) : Failure("No connection", cause)
         class Server(val code: Int) : Failure("The server answered $code")
+        /** Dec 2026: an answer dav4jvm can't use (not WebDAV, or a redirect from https to http). */
+        class Unusable(val detail: String?, cause: Throwable) : Failure("Unusable answer: $detail", cause) {
+            val toHttp get() = detail?.contains("HTTPS to HTTP", ignoreCase = true) == true
+        }
     }
 
     /** What the account's server has: its calendars and its task lists (owner decision 78: either may be empty, not both). */
@@ -327,10 +332,17 @@ internal class CalDavConnection(
 
     // ── Discovery steps ──
 
-    /** RFC 6764: the well-known address first, then the address itself; null when neither names a principal. */
+    /**
+     * RFC 6764: the well-known address first, then the address itself, then Nextcloud's own DAV
+     * address; null when none names a principal. Dec 2026: an answer that can't be used (an HTML
+     * page, a redirect to http) moves on to the next address, as a 404 does; the first such failure
+     * is thrown when no address worked, so the user hears why.
+     */
     private fun findPrincipal(base: HttpUrl): HttpUrl? {
         val wellKnown = base.resolve("/.well-known/caldav")
-        for (start in listOfNotNull(wellKnown, base).distinct()) {
+        val starts = listOfNotNull(wellKnown?.let { wellKnownTarget(it, base) }, wellKnown, base, base.resolve("/remote.php/dav/")).distinct()
+        var unusable: Failure.Unusable? = null
+        for (start in starts) {
             val found = try {
                 propfind(start, 0, CurrentUserPrincipal.NAME).firstNotNullOfOrNull { response ->
                     response[CurrentUserPrincipal::class.java]?.href?.let { requireHttpsDerived(response.href.resolve(it)) }
@@ -338,10 +350,34 @@ internal class CalDavConnection(
             } catch (e: HttpException) {
                 if (e.code == 401) throw Failure.WrongPassword()
                 null  // 404, 405 and the like: try the next address
+            } catch (e: DavException) {
+                if (unusable == null) unusable = Failure.Unusable(e.message, e)
+                null
             }
             if (found != null) return found
         }
+        unusable?.let { throw it }
         return null
+    }
+
+    /**
+     * Where [wellKnown] redirects to, with a redirect to http on the same server taken over https
+     * (Dec 2026: a Nextcloud behind a proxy without `overwriteprotocol` sends https clients to http,
+     * which dav4jvm rightly won't follow). Null when it doesn't redirect, or can't be asked.
+     */
+    private fun wellKnownTarget(wellKnown: HttpUrl, base: HttpUrl): HttpUrl? = try {
+        client.newCall(okhttp3.Request.Builder().url(wellKnown).get().build()).execute().use { answer ->
+            if (!answer.isRedirect) return null
+            val target = answer.header("Location")?.let { wellKnown.resolve(it) } ?: return null
+            when {
+                target.isHttps -> requireHttpsDerived(target)
+                target.host.equals(base.host, ignoreCase = true) ->
+                    requireHttpsDerived(target.newBuilder().scheme("https").port(base.port).build())
+                else -> null
+            }
+        }
+    } catch (e: IOException) {
+        null
     }
 
     /** The collections in [home] that take events, or with [tasks] the ones that take tasks. */
@@ -403,6 +439,8 @@ internal class CalDavConnection(
             throw e
         } catch (e: HttpException) {
             throw if (e.code == 401) Failure.WrongPassword() else Failure.Server(e.code)
+        } catch (e: DavException) {
+            throw Failure.Unusable(e.message, e)
         } catch (e: SSLHandshakeException) {
             val cert = rejected ?: throw Failure.Offline(e)
             throw Failure.UntrustedCertificate(sha256(cert), cert.subjectX500Principal.name)

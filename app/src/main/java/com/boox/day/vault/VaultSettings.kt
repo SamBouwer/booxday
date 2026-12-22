@@ -45,6 +45,8 @@ data class VaultSettings(
     /** The vault's name in Obsidian, for obsidian:// links; blank means the picked folder's name. */
     val vaultName: String = "",
     val liveSyncCommandId: String = DEFAULT_LIVESYNC_COMMAND,
+    /** Dec 2026: after LiveSync's sync, also its "Scan storage and database again" ([ObsidianSyncTrigger.SCAN_COMMAND]). */
+    val liveSyncScanAfter: Boolean = true,
 ) {
     /**
      * The folders and file name of [date]'s note in the vault, or null when [folderTemplate] can't
@@ -130,6 +132,7 @@ object VaultSettingsStore {
                 ?.let { name -> SyncMode.entries.firstOrNull { it.name == name } } ?: d.syncMode,
             vaultName = p.getString("vault_name", null) ?: d.vaultName,
             liveSyncCommandId = p.getString("livesync_command", null) ?: d.liveSyncCommandId,
+            liveSyncScanAfter = p.getBoolean("livesync_scan_after", d.liveSyncScanAfter),
         )
     }
 
@@ -146,6 +149,7 @@ object VaultSettingsStore {
             .putString("sync_mode", settings.syncMode.name)
             .putString("vault_name", settings.vaultName)
             .putString("livesync_command", settings.liveSyncCommandId)
+            .putBoolean("livesync_scan_after", settings.liveSyncScanAfter)
             .apply()
     }
 

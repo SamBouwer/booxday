@@ -102,7 +102,9 @@ object VaultNoteMemos {
                 .map { own }.getOrDefault(emptyList())
         }
         if (corrected.isNotEmpty()) {
-            LiveCanvasReloader(context, AppDatabase.getDatabase(context)).onRemoteApplyCommitted(
+            // Not held back while the pen was used lately (a tap on Sync Obsidian with the pen counts): this
+            // reloader is made for this once, so nothing would redraw the page later
+            LiveCanvasReloader(context, AppDatabase.getDatabase(context), isStylusActive = { false }).onRemoteApplyCommitted(
                 RemoteApplySummary(modifiedPageIds = corrected, modifiedMemoDays = setOf(date.toString()))
             )
         }

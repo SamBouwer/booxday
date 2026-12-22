@@ -23,6 +23,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
 /**
@@ -131,43 +132,71 @@ object VaultNoteTasks {
     }
 
     /**
-     * Today's note, read when vault mode is on (BooxDay came to the front): its tasks, and its memo
-     * text ([VaultNoteMemos]). When a task was taken, the note is written at once, so new tasks get
-     * their ids. Never throws.
+     * [date]'s note, read when vault mode is on (BooxDay came to the front): its tasks, and its memo
+     * text ([VaultNoteMemos]). When something was taken, the note is written at once, so new tasks get
+     * their ids. The note's time when read (null: no note, or not read); [taken] says whether anything
+     * came back. Never throws.
      */
-    suspend fun pullToday(context: Context) {
+    suspend fun pullDay(context: Context, date: LocalDate, taken: (Boolean) -> Unit = {}): Long? =
         runCatching {
             val app = context.applicationContext
-            val settings = VaultSettingsStore.read(app).takeIf { it.enabled } ?: return
-            val tree = DailyNoteWriter.chosenFolder(app) ?: return
-            val today = LocalDate.now()
-            val path = settings.notePath(today) ?: return
-            val (note, modified) = SafVault(app, tree).readWithModified(path) ?: return
-            val tasksChanged = pull(app, today, note, modified, settings.tasksHeading)
+            val settings = VaultSettingsStore.read(app).takeIf { it.enabled } ?: return null
+            val tree = DailyNoteWriter.chosenFolder(app) ?: return null
+            val path = settings.notePath(date) ?: return null
+            val (note, modified) = SafVault(app, tree).readWithModified(path) ?: return null
+            val tasksChanged = pull(app, date, note, modified, settings.tasksHeading)
             // Memo edits and lines are taken by the write itself, which then takes them out of the note
-            if (tasksChanged || VaultNoteMemos.pending(app, today, note, settings.notesHeading)) DailyNotes.writeNote(app, today)
-        }.onFailure { Log.w(TAG, "Couldn't take today's note's edits: ${it.message}") }
-    }
+            val memos = VaultNoteMemos.pending(app, date, note, settings.notesHeading)
+            if (tasksChanged || memos) DailyNotes.writeNote(app, date)
+            taken(tasksChanged || memos)
+            modified
+        }.onFailure { Log.w(TAG, "Couldn't take $date's note's edits: ${it.message}") }.getOrNull()
+
+    /** The note's time without reading it in full (null: none). */
+    private fun modifiedAt(context: Context, date: LocalDate): Long? = runCatching {
+        val settings = VaultSettingsStore.read(context).takeIf { it.enabled } ?: return null
+        val tree = DailyNoteWriter.chosenFolder(context) ?: return null
+        SafVault(context, tree).readWithModified(settings.notePath(date) ?: return null)?.second
+    }.getOrNull()
 
     private val laterScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var later: Job? = null
 
     /**
-     * BooxDay came to the front: today's note now, and again over the next minute when Obsidian was
-     * just asked to sync. LiveSync goes on replicating after Advanced URI has brought BooxDay back,
-     * so a change from another device can land in the note only after this.
+     * BooxDay came to the front: today's note now, and the note of the day shown when Sync Obsidian was
+     * tapped. For two minutes after Obsidian was asked to sync, each is read again as soon as its file
+     * changes (looked at every 3 s): LiveSync goes on replicating after Advanced URI has brought
+     * BooxDay back, so a change from another device can land in the note only then. "Updated from
+     * Obsidian" says when something came back.
      */
     fun onAppInFront(context: Context) {
         val app = context.applicationContext
-        val syncing = System.currentTimeMillis() - ObsidianSync.askedAtMs(app) < 2 * 60_000L
+        val askedAt = ObsidianSync.askedAtMs(app)
+        val syncing = System.currentTimeMillis() - askedAt < SYNC_WINDOW_MS
+        val days = listOfNotNull(LocalDate.now(), ObsidianSync.askedDay(app).takeIf { syncing }).distinct()
         later?.cancel()
         later = laterScope.launch {
-            pullToday(app)
-            if (syncing) for (wait in listOf(5_000L, 10_000L, 15_000L, 30_000L)) {
-                delay(wait)
-                pullToday(app)
+            val seen = mutableMapOf<LocalDate, Long?>()
+            var any = false
+            days.forEach { day -> seen[day] = pullDay(app, day) { any = any || it } }
+            if (any) updated(app)
+            while (syncing && System.currentTimeMillis() - askedAt < SYNC_WINDOW_MS) {
+                delay(3_000L)
+                days.forEach { day ->
+                    val now = modifiedAt(app, day)
+                    if (now == null || now == seen[day]) return@forEach
+                    var came = false
+                    seen[day] = pullDay(app, day) { came = it } ?: now
+                    if (came) updated(app)
+                }
             }
         }
+    }
+
+    private const val SYNC_WINDOW_MS = 2 * 60_000L
+
+    private suspend fun updated(context: Context) = withContext(Dispatchers.Main) {
+        android.widget.Toast.makeText(context, "Updated from Obsidian", android.widget.Toast.LENGTH_SHORT).show()
     }
 
     /** How [digest]'s tasks were just written to its note (tasks without a revision are left out). */

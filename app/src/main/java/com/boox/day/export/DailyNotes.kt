@@ -16,6 +16,7 @@ import com.boox.day.sleepscreen.SleepAgenda
 import com.boox.day.today.DayDataWatcher
 import com.boox.day.today.DayDigest
 import com.boox.day.today.DayDigestLoader
+import com.boox.day.vault.HiddenIdsSnippet
 import com.boox.day.vault.SafVault
 import com.boox.day.vault.VaultSettings
 import com.boox.day.vault.VaultSettingsStore
@@ -171,12 +172,25 @@ object DailyNotes {
             if (DailyNoteMarkdown.isEmpty(block)) DailyNoteMarkdown.withoutBlock(update.note)
             else DailyNoteMarkdown.merge(update.note, block, frontMatter = "")
         }
+        writeHiddenIdsSnippet(files)
         VaultNoteTasks.remember(context, digest)
         VaultNoteMemos.remember(context, digest, inNotes)
         path.joinToString("/")
     }
 
     private val vaultWrites = Mutex()
+
+    /**
+     * [HiddenIdsSnippet] in the vault's Obsidian folder, when missing (only a vault Obsidian has opened:
+     * nothing is made for a folder without one). Never throws.
+     */
+    private fun writeHiddenIdsSnippet(files: SafVault) {
+        runCatching {
+            if (!files.exists(HiddenIdsSnippet.PATH.take(1)) || files.exists(HiddenIdsSnippet.PATH)) return
+            files.writeBytes(HiddenIdsSnippet.PATH, HiddenIdsSnippet.CSS.toByteArray(), "text/css")
+            Log.i(TAG, "Wrote ${HiddenIdsSnippet.PATH.joinToString("/")}")
+        }.onFailure { Log.w(TAG, "Hidden ids snippet not written: ${it.message}") }
+    }
 
     /** The Templater template's text, or null: none set, or it can't be read (the note then gets the headings only). */
     private fun readTemplate(files: SafVault, vault: VaultSettings): String? {

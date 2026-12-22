@@ -535,7 +535,10 @@ class MultiAccountSyncViewModel(
         choice: com.boox.day.sync.caldav.CalDavUseChoice? = null
     ): CalDavSignInOutcome {
         val before = syncManager.trustedCalDavCertificate(address, name)
-        val outcome = calDavSignInOutcome(syncManager.addCalDavAccount(type, address, name, password, trust ?: before, choice), type, before)
+        val result = syncManager.addCalDavAccount(type, address, name, password, trust ?: before, choice)
+        // Dec 2026: why a sign-in failed was nowhere to be found ("Couldn't connect" from a Nextcloud redirecting to http)
+        result.exceptionOrNull()?.let { Log.w(TAG, "CalDAV sign-in (${type.key}) failed: ${it.javaClass.simpleName}: ${it.message}; cause: ${it.cause?.message}") }
+        val outcome = calDavSignInOutcome(result, type, before)
         if (outcome is CalDavSignInOutcome.Connected) {
             Log.i(TAG, "CalDAV sign-in successful (${type.key})")
             loadAccounts().join()

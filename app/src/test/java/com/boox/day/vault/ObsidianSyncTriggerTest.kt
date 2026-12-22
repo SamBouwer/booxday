@@ -27,6 +27,17 @@ class ObsidianSyncTriggerTest {
         assertEquals(
             "obsidian://adv-uri?vault=Sam&commandid=obsidian-livesync%3Alivesync-replicate" +
                 "&x-success=booxday-obsidian%3A%2F%2Fsynced",
+            ObsidianSyncTrigger.uri(settings.copy(syncMode = SyncMode.LIVESYNC, liveSyncScanAfter = false), "Sam")
+        )
+    }
+
+    @Test
+    fun `LiveSync can scan the files after its sync, then come back`() {
+        val scan = "obsidian://adv-uri?vault=Sam&commandid=obsidian-livesync%3Alivesync-scan-files" +
+            "&x-success=booxday-obsidian%3A%2F%2Fsynced"
+        assertEquals(
+            "obsidian://adv-uri?vault=Sam&commandid=obsidian-livesync%3Alivesync-replicate&x-success=" +
+                java.net.URLEncoder.encode(scan, "UTF-8").replace("+", "%20"),
             ObsidianSyncTrigger.uri(settings.copy(syncMode = SyncMode.LIVESYNC), "Sam")
         )
     }

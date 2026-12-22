@@ -198,6 +198,8 @@ android {
             includeAndroidResources = true
             all {
                 maxHeapSize = "2048m"
+                // Dec 2026: the suite ran in one JVM (~3.5 min); split over half the cores
+                maxParallelForks = Math.max(1, Runtime.runtime.availableProcessors().intdiv(2))
             }
         }
     }

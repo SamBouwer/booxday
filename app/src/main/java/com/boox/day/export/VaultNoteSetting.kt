@@ -152,6 +152,14 @@ fun VaultNoteSetting() {
                 color = EInkTheme.Colors.darkGray
             )
         }
+        Text(
+            text = "BooxDay's hidden ids (%%booxday…%%) keep its lines linked to BooxDay. To keep them out of sight " +
+                "while you edit, turn on the CSS snippet \"booxday-hidden-config\" in Obsidian under Settings > " +
+                "Appearance > CSS snippets; BooxDay puts it in .obsidian/snippets when it is missing. The ids then " +
+                "show only on the line you are editing.",
+            fontSize = EInkTheme.Typography.bodySmall,
+            color = EInkTheme.Colors.darkGray
+        )
         VaultSync(settings, ::change)
         VaultCheck(settings, ::change)
     }
@@ -192,6 +200,19 @@ private fun VaultSync(settings: VaultSettings, change: (VaultSettings) -> Unit) 
     if (settings.syncMode == SyncMode.LIVESYNC) {
         Field("LiveSync command", settings.liveSyncCommandId, VaultSettings.DEFAULT_LIVESYNC_COMMAND) {
             change(settings.copy(liveSyncCommandId = it))
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Then scan the vault's files (LiveSync's \"Scan storage and database again\")",
+                fontSize = EInkTheme.Typography.bodyMedium,
+                color = EInkTheme.Colors.darkGray,
+                modifier = Modifier.weight(1f)
+            )
+            EInkToggle(checked = settings.liveSyncScanAfter, onCheckedChange = { change(settings.copy(liveSyncScanAfter = it)) })
         }
     }
     Text(

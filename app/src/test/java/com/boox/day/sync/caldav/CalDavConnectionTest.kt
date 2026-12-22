@@ -32,6 +32,8 @@ class CalDavConnectionTest {
     private val serverCert = HeldCertificate.Builder().addSubjectAlternativeName("localhost").build()
     private val server = MockWebServer()
     private var password = "app-password"
+    /** Dec 2026: a Nextcloud behind a proxy without overwriteprotocol: its well-known address points to http */
+    private var wellKnownToHttp = false
 
     @Before
     fun setUp() {
@@ -43,8 +45,15 @@ class CalDavConnectionTest {
                     return MockResponse().setResponseCode(401).addHeader("WWW-Authenticate", "Basic realm=\"test\"")
                 }
                 return when (request.path) {
-                    "/.well-known/caldav" -> multistatus(
+                    "/.well-known/caldav" -> if (wellKnownToHttp) {
+                        MockResponse().setResponseCode(301).addHeader("Location", "http://${server.hostName}:${server.port}/remote.php/dav/")
+                    } else multistatus(
                         """<d:response><d:href>/.well-known/caldav</d:href><d:propstat><d:prop>
+                           <d:current-user-principal><d:href>/principals/me/</d:href></d:current-user-principal>
+                           </d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"""
+                    )
+                    "/remote.php/dav/" -> multistatus(
+                        """<d:response><d:href>/remote.php/dav/</d:href><d:propstat><d:prop>
                            <d:current-user-principal><d:href>/principals/me/</d:href></d:current-user-principal>
                            </d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"""
                     )
@@ -101,11 +110,22 @@ class CalDavConnectionTest {
     }
 
     @Test
+    fun aWellKnownRedirectToHttpOnTheSameServerIsFollowedOverHttps(): Unit = runBlocking<Unit> {
+        wellKnownToHttp = true
+        val found = connection(pin = CalDavConnection.sha256(serverCert.certificate)).discover(address())
+        assertEquals(listOf("Work", "Holidays"), found.calendars.map { it.name })
+        assertTrue(server.takeRequestsPaths().contains("/remote.php/dav/"))
+    }
+
+    @Test
     fun httpIsRefused(): Unit = runBlocking<Unit> {
         expect<CalDavConnection.Failure.NotHttps> { connection(pin = null).discover("http://example.com/") }
     }
 
     // ── Helpers ──
+
+    private fun MockWebServer.takeRequestsPaths(): List<String> =
+        generateSequence { takeRequest(0, java.util.concurrent.TimeUnit.SECONDS) }.mapNotNull { it.path }.toList()
 
     private fun address() = server.url("/").toString()
 

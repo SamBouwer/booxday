@@ -24,6 +24,7 @@ object ObsidianSync {
     private const val KEY_ASKED = "asked_ms"
     private const val KEY_BACK = "back_ms"
     private const val KEY_FAILED = "failed_reason"
+    private const val KEY_DAY = "asked_day"
 
     /** The vault's settings when "Sync Obsidian" can do something: vault mode on, a sync mode chosen. */
     fun settingsIfOn(context: Context): VaultSettings? =
@@ -39,13 +40,15 @@ object ObsidianSync {
         )
 
     /** Opens Obsidian to sync; false (with the reason kept for the card) when it couldn't. */
-    fun syncNow(context: Context): Boolean {
+    fun syncNow(context: Context, day: java.time.LocalDate? = null): Boolean {
         val settings = settingsIfOn(context) ?: return false
         val link = ObsidianSyncTrigger.uri(settings, vaultName(context, settings))
             ?: return failed(context, "no vault name")
         return try {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            prefs(context).edit().putLong(KEY_ASKED, System.currentTimeMillis()).remove(KEY_FAILED).apply()
+            // Dec 2026: the day shown when asked, so its note is read back too (VaultNoteTasks.onAppInFront)
+            prefs(context).edit().putLong(KEY_ASKED, System.currentTimeMillis()).remove(KEY_FAILED)
+                .putString(KEY_DAY, day?.toString()).apply()
             true
         } catch (e: ActivityNotFoundException) {
             failed(context, "Obsidian isn't installed")
@@ -59,6 +62,10 @@ object ObsidianSync {
     fun afterExplicitWrite(context: Context) {
         if (settingsIfOn(context) != null) syncNow(context)
     }
+
+    /** The day shown when Obsidian was last asked to sync, when it was asked from a day's page. */
+    fun askedDay(context: Context): java.time.LocalDate? =
+        prefs(context).getString(KEY_DAY, null)?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
 
     /** When Obsidian was last asked to sync (0: never). */
     fun askedAtMs(context: Context): Long = prefs(context).getLong(KEY_ASKED, 0L)

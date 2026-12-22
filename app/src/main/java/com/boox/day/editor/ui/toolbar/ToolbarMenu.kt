@@ -471,7 +471,7 @@ fun ToolbarMenu(
                         // Sync Obsidian Now in Preferences)
                         if (syncObsidian) {
                             MenuItem(label = "Sync Obsidian", icon = Icons.Default.Sync) {
-                                ObsidianSync.syncNow(context)
+                                ObsidianSync.syncNow(context, state.dayDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() })
                                 onClose()
                             }
                         }

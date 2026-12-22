@@ -39,6 +39,13 @@ class CalDavSignInOutcomeTest {
         assertEquals(CalDavSignInOutcome.Connected(account), calDavSignInOutcome(Result.success(CalDavSignedIn(account, startTasks = false)), AccountType.CALDAV_OTHER, OLD))
     }
 
+    @Test
+    fun aRedirectToHttpNamesTheNextcloudSetting() {
+        val toHttp = CalDavConnection.Failure.Unusable("Received redirect from HTTPS to HTTP", RuntimeException())
+        val message = (calDavSignInOutcome(Result.failure(toHttp), AccountType.CALDAV_NEXTCLOUD, null) as CalDavSignInOutcome.Failed).message
+        assertTrue(message, "overwriteprotocol" in message)
+    }
+
     private companion object {
         val OLD = (0 until 32).joinToString(":") { "%02X".format(it) }
         val NEW = (0 until 32).joinToString(":") { "%02X".format(255 - it) }

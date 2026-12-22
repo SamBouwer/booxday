@@ -65,5 +65,9 @@ internal fun calDavFailureMessage(failure: Throwable?, type: AccountType): Strin
         if (failure.cause is java.net.UnknownHostException) "Can't find this server. Check the address and the internet connection."
         else "Couldn't reach the server. Check the internet connection and try again."
     is CalDavConnection.Failure.Server -> "The server answered with an error (${failure.code}). Try again later."
+    is CalDavConnection.Failure.Unusable ->
+        if (failure.toHttp) "The server sends BooxDay from https to http, which BooxDay won't follow. In Nextcloud's " +
+            "config.php, set 'overwriteprotocol' => 'https' (the server is behind a proxy)."
+        else "The server's answer wasn't a calendar server's (${failure.detail ?: "unknown"}). Check the address."
     else -> "Couldn't connect. Try again."
 }
