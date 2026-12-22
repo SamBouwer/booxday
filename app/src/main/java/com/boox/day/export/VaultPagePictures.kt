@@ -64,9 +64,13 @@ object VaultPagePictures {
             listOf(
                 page.pageId to DiagramPaths.memoPictureName(digest.date, page.pageId),
                 "${page.pageId} dark" to DiagramPaths.memoPictureName(digest.date, page.pageId, dark = true)
-            ).filter { (key, _) -> prefs.contains(key) }.forEach { (key, name) ->
+            ).forEach { (key, name) ->
+                // The names are BooxDay's own (DiagramPaths): no file of the user's is one
                 runCatching { files.delete(folder + name) }
-                    .onSuccess { prefs.edit().remove(key).apply(); Log.i(TAG, "Deleted ${(folder + name).joinToString("/")}") }
+                    .onSuccess { deleted ->
+                        prefs.edit().remove(key).apply()
+                        if (deleted) Log.i(TAG, "Deleted ${(folder + name).joinToString("/")}")
+                    }
                     .onFailure { Log.w(TAG, "Couldn't delete ${name}: ${it.message}") }
             }
         }

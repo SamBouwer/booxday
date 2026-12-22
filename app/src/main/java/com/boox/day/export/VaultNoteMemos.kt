@@ -17,6 +17,7 @@ import com.boox.day.ocr.model.OcrSource
 import com.boox.day.today.DayDigest
 import com.boox.day.vault.NoteMemos
 import com.boox.day.vault.NoteMemos.Part
+import com.boox.day.vault.deletedOwners
 import com.boox.day.vault.editedOwnedGroups
 import com.boox.day.vault.unownedNoteLines
 import java.time.LocalDate
@@ -43,9 +44,10 @@ object VaultNoteMemos {
         val absorbed: List<String> = emptyList()
     )
 
-    /** True when [note] has something for [pull]: an edited group, or lines of the user's own. */
-    fun pending(note: String, heading: String): Boolean =
-        editedOwnedGroups(note, heading).isNotEmpty() || unownedNoteLines(note, heading).isNotEmpty()
+    /** True when [note] has something for [pull]: an edited or deleted group, or lines of the user's own. */
+    fun pending(context: Context, date: LocalDate, note: String, heading: String): Boolean =
+        editedOwnedGroups(note, heading).isNotEmpty() || unownedNoteLines(note, heading).isNotEmpty() ||
+            deletedOwners(note, written(context, date).keys).isNotEmpty()
 
     /**
      * Takes the memo groups edited in [note] (of [date], saved at [noteModifiedMs]) into the pages, and
@@ -56,12 +58,25 @@ object VaultNoteMemos {
         if (note == null) return Pulled()
         val edited = editedOwnedGroups(note, heading)
         val own = unownedNoteLines(note, heading)
-        if (edited.isEmpty() && own.isEmpty()) return Pulled()
+        val written = written(context, date)
+        val gone = deletedOwners(note, written.keys)
+        if (edited.isEmpty() && own.isEmpty() && gone.isEmpty()) return Pulled()
 
         val pageIds = AppDatabase.getDatabase(context).dayPageDao().getByDate(date.toString())?.pageIds.orEmpty()
-        val written = written(context, date)
         val corrected = mutableSetOf<String>()
         val overwrite = mutableSetOf<String>()
+        // A group deleted in Obsidian takes the page's text along (decided 2026-12-22); the page and its ink stay
+        gone.filter { it in pageIds }.forEach { pageId ->
+            val (current, changedAtMs) = parts(context, date, pageId)
+            if (current != written[pageId] && changedAtMs >= noteModifiedMs) {
+                Log.i(TAG, "$date $pageId: deleted in Obsidian, but changed in BooxDay since: kept")
+                return@forEach
+            }
+            clearText(context, date, pageId)
+            corrected += pageId
+            Log.i(TAG, "$date $pageId: deleted in Obsidian: the page's text is cleared")
+        }
+        if (gone.isNotEmpty()) prefs(context).edit().apply { gone.forEach { remove("$date|$it") } }.apply()
         edited.forEach { (pageId, group) ->
             if (pageId !in pageIds) return@forEach  // deleted in BooxDay: its group goes
             val (current, changedAtMs) = parts(context, date, pageId)
@@ -136,6 +151,16 @@ object VaultNoteMemos {
         return pageId
     }
 
+    /** Deletes the page's text boxes and its reading (Dec 2026). A page with ink is read again in time. */
+    private suspend fun clearText(context: Context, date: LocalDate, pageId: String) {
+        val boxes = TextAnnotationRepository(context)
+        boxes.getByPageId(pageId).forEach { box ->
+            boxes.deleteById(box.id)
+            TextAnnotationIndexer.getInstanceOrNull()?.onAnnotationChanged(box.copy(content = ""))
+        }
+        UnifiedOcrRepository(context).deleteOcrForPage(OcrSource.MEMO, date.toString(), pageId)
+    }
+
     /** The page's reading or one of its text boxes ([partId]) gets [text]; false when it is gone. */
     private suspend fun correct(context: Context, date: LocalDate, pageId: String, partId: String, text: String): Boolean {
         if (partId == NoteMemos.READING) return UnifiedOcrRepository(context).correctText(OcrSource.MEMO, date.toString(), pageId, text)
@@ -157,10 +182,11 @@ object VaultNoteMemos {
         return parts to changedAt
     }
 
-    /** The parts of [digest]'s pages as just written to its note. */
-    suspend fun remember(context: Context, digest: DayDigest) {
+    /** The parts of [digest]'s pages as just written to its note, for those with a group there ([inNotes]). */
+    suspend fun remember(context: Context, digest: DayDigest, inNotes: Set<String>) {
         val day = digest.date.toString()
-        val pages = digest.memoPages.associate { page -> page.pageId to parts(context, digest.date, page.pageId).first }
+        val pages = digest.memoPages.filter { it.pageId in inNotes }
+            .associate { page -> page.pageId to parts(context, digest.date, page.pageId).first }
         val prefs = prefs(context)
         val oldest = digest.date.minusDays(KEEP_DAYS).toString()
         prefs.edit().apply {

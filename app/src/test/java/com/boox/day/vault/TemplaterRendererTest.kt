@@ -107,7 +107,7 @@ class TemplaterRendererTest {
 class NewNoteTest {
 
     private val day = LocalDate.of(2026, 12, 21)
-    private val settings = VaultSettings(folderTemplate = "Daily/{isoDate}.md")
+    private val settings = VaultSettings(folderTemplate = "Daily/{isoDate}.md", meetingsHeading = "# 👥 Meetings", notesHeading = "# 📝 Notes")
 
     @Test
     fun `a template without the headings gets them at the end`() {

@@ -10,7 +10,7 @@ import java.time.LocalDate
 class VaultDiagnosticsTest {
 
     private val day = LocalDate.of(2026, 12, 21)
-    private val settings = VaultSettings(enabled = true, folderTemplate = "Daily/{isoDate}.md")
+    private val settings = VaultSettings(enabled = true, folderTemplate = "Daily/{isoDate}.md", meetingsHeading = "# 👥 Meetings", notesHeading = "# 📝 Notes")
 
     private fun sample(content: String) = DailyNoteSample(day, content.trimIndent())
 

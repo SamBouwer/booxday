@@ -197,6 +197,12 @@ class DailyNoteMarkdownTest {
         assertEquals("Updated\nMy own lines", document.decodeToString())
         assertTrue(dir.listFiles().isNullOrEmpty())
 
+        // Dec 2026: a note that reads the same is not written at all
+        var written = false
+        attempt { written = true }.getOrThrow()
+        assertFalse(written)
+
+        document = original
         assertTrue(attempt { document = "Edited elsewhere".toByteArray() }.isFailure)
         assertEquals("Edited elsewhere", document.decodeToString())
     }
@@ -257,5 +263,15 @@ class DailyNoteMarkdownTest {
         DailyNoteWriter.writeOverSafely(keepDir, "note", document, { existing -> existing!! + "!" }) { document = it }
         assertEquals("BLOCK v2 with more words\nRewritten by the user!", document.decodeToString())
         keepDir.deleteRecursively()
+    }
+
+    // Dec 2026: a sync that merged two versions left a second end marker
+    @Test
+    fun strayMarkersAreTakenOutWhenWritingAgain() {
+        val note = "# Memos\n\n<!-- booxday:start -->\nold\n<!-- booxday:end -->\n\n<!-- booxday:end -->\nmine\n"
+        assertEquals(
+            "# Memos\n\n<!-- booxday:start -->\nnew\n<!-- booxday:end -->\n\n\nmine\n",
+            DailyNoteMarkdown.merge(note, "<!-- booxday:start -->\nnew\n<!-- booxday:end -->", "")
+        )
     }
 }

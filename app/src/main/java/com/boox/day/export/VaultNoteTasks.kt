@@ -50,18 +50,34 @@ object VaultNoteTasks {
             val was = line.id?.let { written[it] } ?: return@filter line.id == null && line.text != null
             (line.done != null && line.done != was.done) || line.priority != was.priority || (line.text != null && line.text != was.text)
         }
-        if (differing.isEmpty()) return false
+        // Lines deleted in Obsidian (an emptied note is left alone, NoteTasks.deleted)
+        val gone = if (note.isBlank()) emptySet() else written.keys - NoteTasks.idsIn(note)
+        if (differing.isEmpty() && gone.isEmpty()) return false
 
         val current = DayDigestLoader(context).load(date, withFullTaskText = true, withWidgetRevision = true).tasks
             .mapNotNull { task -> task.widgetRevision?.let { task.id to boxOf(task, it) } }.toMap()
         val ticks = TaskTicks.changedInObsidian(note, written, current)
         val edits = NoteTasks.changes(lines, written, current, noteModifiedMs)
-        Log.i(TAG, "$date: ${differing.size} task line(s) differ from the last write: ${ticks.size} tick(s), ${edits.size} edit(s) to take")
+        val deleted = NoteTasks.deleted(note, written, current, noteModifiedMs)
+        Log.i(TAG, "$date: ${differing.size} task line(s) differ from the last write, ${gone.size} gone: " +
+            "${ticks.size} tick(s), ${edits.size} edit(s), ${deleted.size} delete(s) to take")
         differing.forEach { line -> Log.d(TAG, "  $line: written ${line.id?.let { written[it] }}, in BooxDay ${line.id?.let { current[it] }}") }
 
         val taken = mutableMapOf<String, TaskBox>()
         ticks.forEach { (id, tick) -> if (MyDayWidget.setTaskDone(context, id, tick.done, tick.revision)) taken[id] = tick }
         var added = false
+        val removed = mutableSetOf<String>()
+        if (deleted.isNotEmpty()) {
+            val tablet = RepositoryTabletTasks(context)
+            val db = AppDatabase.getDatabase(context.applicationContext)
+            deleted.forEach { id ->
+                val task = db.taskDao().getById(id) ?: return@forEach
+                // As if cleared on the tablet: with Task Sync on, its copy in the service goes too
+                if (tablet.clear(task)) removed += id
+                else Log.w(TAG, "$date: task $id deleted in Obsidian, not cleared now (pen in use, or Tasks not shown yet)")
+            }
+            if (removed.isNotEmpty() && TaskSync.isOn(context)) runCatching { TaskSyncTriggers.afterEdit(context) }
+        }
         if (edits.isNotEmpty()) {
             val tablet = RepositoryTabletTasks(context)
             val db = AppDatabase.getDatabase(context.applicationContext)
@@ -99,12 +115,13 @@ object VaultNoteTasks {
         }
         // Note and task agree now: as if written, so a change in BooxDay before the next write isn't
         // mistaken for the note's old state (the next write records them anyway)
-        if (taken.isNotEmpty()) {
+        if (taken.isNotEmpty() || removed.isNotEmpty()) {
             prefs(context).edit().apply {
                 taken.forEach { (id, box) -> putString("$date|$id", box.serialize()) }
+                removed.forEach { remove("$date|$it") }
             }.apply()
         }
-        return taken.isNotEmpty() || added
+        return taken.isNotEmpty() || added || removed.isNotEmpty()
     }
 
     /**
@@ -122,7 +139,7 @@ object VaultNoteTasks {
             val (note, modified) = SafVault(app, tree).readWithModified(path) ?: return
             val tasksChanged = pull(app, today, note, modified, settings.tasksHeading)
             // Memo edits and lines are taken by the write itself, which then takes them out of the note
-            if (tasksChanged || VaultNoteMemos.pending(note, settings.notesHeading)) DailyNotes.writeNote(app, today)
+            if (tasksChanged || VaultNoteMemos.pending(app, today, note, settings.notesHeading)) DailyNotes.writeNote(app, today)
         }.onFailure { Log.w(TAG, "Couldn't take today's note's edits: ${it.message}") }
     }
 

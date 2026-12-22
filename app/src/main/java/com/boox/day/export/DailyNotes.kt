@@ -143,11 +143,13 @@ object DailyNotes {
         val pictures = if (createMissing || vault.autoCreateNotes || files.exists(path)) {
             VaultPagePictures.update(context, files, digest, dark = vault.darkPictures)
         } else throw NoteNotInVault(path.joinToString("/"))
+        var inNotes = emptySet<String>()
         files.write(path) { existing ->
             val note = existing
                 ?: if (createMissing || vault.autoCreateNotes) vault.newNote(digest.date, readTemplate(files, vault))
                 else throw NoteNotInVault(path.joinToString("/"))
             val update = VaultDailyNote.update(note, digest, vault, pictures = pictures, overwrite = memos.overwrite, absorbed = memos.absorbed)
+            inNotes = update.pagesInNotes
             val block = DailyNoteMarkdown.block(
                 digest.copy(events = digest.events.filter { it.id !in update.eventsInMeetings }),
                 use24Hour,
@@ -168,7 +170,7 @@ object DailyNotes {
             else DailyNoteMarkdown.merge(update.note, block, frontMatter = "")
         }
         VaultNoteTasks.remember(context, digest)
-        VaultNoteMemos.remember(context, digest)
+        VaultNoteMemos.remember(context, digest, inNotes)
         path.joinToString("/")
     }
 

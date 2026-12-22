@@ -218,7 +218,6 @@ fun ToolbarMenu(
     val snackManager = LocalSnackContext.current
     val appRepository = remember { AppRepository(context) }
     val syncObsidian = remember { ObsidianSync.settingsIfOn(context) != null }
-    val saveNote = remember { DailyNotes.isEnabled(context) }
 
     var showExportDialog by remember { mutableStateOf(false) }
 
@@ -455,21 +454,21 @@ fun ToolbarMenu(
                         }
 
                         // Dec 2026: writes the shown day's daily note now (as Write Today's Note in
-                        // Preferences does for today), then asks Obsidian to sync when a sync mode is chosen
-                        val noteDay = state.dayDate
-                        if (saveNote && noteDay != null) {
-                            MenuItem(label = "Save Note", icon = Icons.Default.Save) {
-                                onClose()
-                                scope.launch {
-                                    val text = runCatching { DailyNotes.writeNote(context, LocalDate.parse(noteDay), createMissing = true) }
-                                        .onSuccess { withContext(Dispatchers.Main) { ObsidianSync.afterExplicitWrite(context) } }
-                                        .fold({ "Saved $it" }, { "Not saved: ${it.message ?: "the folder can't be written to"}" })
-                                    snackManager.displaySnack(SnackConf(text = text, duration = SnackConf.DURATION_STANDARD))
-                                }
+                        // Preferences does for today, also with daily notes off), then asks Obsidian to sync
+                        // when a sync mode is chosen
+                        MenuItem(label = "Save Note", icon = Icons.Default.Save) {
+                            val noteDay = state.dayDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: LocalDate.now()
+                            onClose()
+                            scope.launch {
+                                val text = runCatching { DailyNotes.writeNote(context, noteDay, createMissing = true) }
+                                    .onSuccess { withContext(Dispatchers.Main) { ObsidianSync.afterExplicitWrite(context) } }
+                                    .fold({ "Saved $it" }, { "Not saved: ${it.message ?: "the folder can't be written to"}" })
+                                snackManager.displaySnack(SnackConf(text = text, duration = SnackConf.DURATION_STANDARD))
                             }
                         }
 
-                        // Dec 2026: opens Obsidian to sync the vault, when a sync mode is chosen
+                        // Dec 2026: opens Obsidian to sync the vault, when a sync mode is chosen (as
+                        // Sync Obsidian Now in Preferences)
                         if (syncObsidian) {
                             MenuItem(label = "Sync Obsidian", icon = Icons.Default.Sync) {
                                 ObsidianSync.syncNow(context)

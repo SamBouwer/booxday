@@ -3,8 +3,8 @@ package com.boox.day.vault
 /**
  * The task list of a daily note (its own section, or BooxDay's part), read back (Dec 2026, phase 9b): text and
  * priority edited in Obsidian go to the task, and a line typed there without BooxDay's id becomes a
- * new task. Ticks: [TaskTicks]. A task line deleted in Obsidian is not a delete (decided 2026-12-21):
- * the next write brings it back.
+ * new task. Ticks: [TaskTicks]. A task line deleted in Obsidian deletes the task ([deleted], decided
+ * 2026-12-22; 2026-12-21 it was brought back).
  */
 object NoteTasks {
     private const val START = "<!-- booxday:start -->"
@@ -150,6 +150,28 @@ object NoteTasks {
             if (noteWins(line.priority, was.priority, now.priority)) add(Change.SetPriority(line.id, line.priority))
         }
     }
+
+    /**
+     * The tasks whose line was deleted in Obsidian (Dec 2026, decided 2026-12-22): written to the
+     * note, gone from it now (by id, anywhere in it), and not changed in BooxDay since (or before the
+     * note was saved, at [noteModifiedMs]). None for a note emptied completely: that may be a sync
+     * gone wrong rather than the user.
+     */
+    fun deleted(note: String, written: Map<String, TaskBox>, current: Map<String, TaskBox>, noteModifiedMs: Long): Set<String> {
+        if (note.isBlank()) return emptySet()
+        val inNote = idsIn(note)
+        return written.keys.filterTo(LinkedHashSet()) { id ->
+            val was = written.getValue(id)
+            val now = current[id] ?: return@filterTo false  // gone in BooxDay too
+            id !in inNote && (sameShown(now, was) || noteModifiedMs > changedAtMs(now.revision))
+        }
+    }
+
+    /** The task ids anywhere in [note]. */
+    fun idsIn(note: String): Set<String> = MARK.findAll(note).mapTo(HashSet()) { it.groupValues[1] }
+
+    /** Box, priority and words alike (the revision moves without a visible change). */
+    private fun sameShown(a: TaskBox, b: TaskBox) = a.done == b.done && a.priority == b.priority && a.text == b.text
 
     /** When the task last changed: its revision is "<updatedAt ms>/<sync id>". */
     internal fun changedAtMs(revision: String): Long = revision.substringBefore('/').toLongOrNull() ?: Long.MAX_VALUE

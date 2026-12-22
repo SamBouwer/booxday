@@ -115,4 +115,36 @@ class NoteMemosTest {
         assertEquals(emptyList<Part>(), NoteMemos.parse(NoteMemos.serialize(emptyList())))
         assertEquals("one\ntwo", NoteMemos.normalize(" - one\n\n• two "))
     }
+
+    @Test
+    fun `the user's own lines in the section, pictures and BooxDay's bullets left out`() {
+        val written = writeOwnedNotes("# Memos\n* Note\n- ![[mine.png]]\n\n* Today\n# Tasks\n- [ ] x\n", "p1", listOf("- a"), "Memos")!!
+        val own = unownedNoteLines(written, "Memos")
+        assertEquals(listOf("* Note", "* Today"), own)
+        val left = removeNoteLines(written, own, "Memos")
+        assertEquals(listOf("- ![[mine.png]]", "- a"), parseNotesSection(left, "Memos").map { it.substringBefore(" %%") })
+    }
+
+    @Test
+    fun `BooxDay's own part is never taken for the user's section`() {
+        val note = "# Events\n<!-- booxday:start -->\n## Memos\nPage text\n<!-- booxday:end -->\n"
+        assertEquals(emptyList<String>(), unownedNoteLines(note, "Memos"))
+        assertNull(writeOwnedNotes(note, "p1", listOf("- a"), "Memos"))
+    }
+
+    @Test
+    fun `a group deleted in Obsidian is found, not in an emptied note`() {
+        val note = writeOwnedNotes("# Memos\n", "p1", listOf("- a"), "Memos")!!
+        assertEquals(setOf("p2"), deletedOwners(note, setOf("p1", "p2")))
+        assertEquals(emptySet<String>(), deletedOwners("", setOf("p1")))
+    }
+
+    @Test
+    fun `groups under an old heading leave it, and a missing heading is added above BooxDay's part`() {
+        val old = writeOwnedNotes("# 📝 Notes\n- mine\n", "p1", listOf("- a"), "📝 Notes")!!
+        val withMemos = SectionHeading.withSection((old + "\n<!-- booxday:start -->\n<!-- booxday:end -->").lines(), "## Memos").joinToString("\n")
+        assertEquals(listOf("# 📝 Notes", "- mine", "- a", "", "## Memos", "", "<!-- booxday:start -->"), withMemos.lines().take(7).map { it.substringBefore(" %%") })
+        assertEquals(listOf("# 📝 Notes", "- mine", "", "## Memos", "", "<!-- booxday:start -->"), withoutOwnedOutside(withMemos, "Memos").lines().take(6))
+        assertEquals("a\n\n# Memos\n", SectionHeading.withSection("a\n".lines(), "Memos").joinToString("\n"))
+    }
 }

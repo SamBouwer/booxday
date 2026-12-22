@@ -21,7 +21,7 @@ class VaultDailyNoteTest {
 
     private val zone = ZoneId.of("Europe/Amsterdam")
     private val day = LocalDate.of(2026, 12, 21)
-    private val settings = VaultSettings(enabled = true)
+    private val settings = VaultSettings(enabled = true, meetingsHeading = "# 👥 Meetings", notesHeading = "# 📝 Notes")
 
     private fun at(d: LocalDate, h: Int, m: Int) = d.atTime(h, m).atZone(zone).toInstant().toEpochMilli()
 
@@ -133,7 +133,7 @@ class VaultDailyNoteTest {
 class VaultPagePicturesNoteTest {
 
     private val day = LocalDate.of(2026, 12, 21)
-    private val settings = VaultSettings(enabled = true)
+    private val settings = VaultSettings(enabled = true, meetingsHeading = "# 👥 Meetings", notesHeading = "# 📝 Notes")
     private val note = "# 👥 Meetings\n\n# 📝 Notes\n- my note\n"
 
     private fun notes(text: String) =

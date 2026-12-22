@@ -7,6 +7,7 @@ import com.boox.day.vault.MeetingEntry
 import com.boox.day.vault.NoteMemos
 import com.boox.day.vault.NoteTasks
 import com.boox.day.vault.removeNoteLines
+import com.boox.day.vault.withoutOwnedOutside
 import com.boox.day.vault.PagePicture
 import com.boox.day.vault.SectionHeading
 import com.boox.day.vault.VaultSettings
@@ -29,7 +30,8 @@ import java.util.Locale
  *   the page's text ([VaultNoteMemos]);
  * - tasks go to the Tasks section ([NoteTasks.writeTaskSection]);
  * - the rest (all-day events, pages not read yet) stays in BooxDay's own part of the note.
- * A section whose heading the note doesn't have is left to BooxDay's part as well.
+ * A note without the Meetings or Notes heading gets it (above BooxDay's part) when there is
+ * something to go there; the Tasks section is only used when the note has it.
  */
 object VaultDailyNote {
 
@@ -58,6 +60,8 @@ object VaultDailyNote {
             ?.also { text = it } != null
 
         val meetings = digest.events.mapNotNull { event -> meetingOf(event, digest.date, zone)?.let { event.id to it } }
+        // Dec 2026 (decided 2026-12-22): a note without the chosen heading gets it, when there is something for it
+        if (meetings.isNotEmpty()) text = SectionHeading.withSection(text.lines(), settings.meetingsHeading).joinToString("\n")
         val eventsInMeetings = addMissingMeetings(text, meetings.map { it.second }, settings.meetingsHeading)
             ?.let { updated ->
                 text = updated
@@ -67,7 +71,12 @@ object VaultDailyNote {
 
         val pagesInNotes = mutableSetOf<String>()
         val heading = settings.notesHeading
+        if (digest.memoPages.any { bulletsOf(it, pictures[it.pageId]).isNotEmpty() }) {
+            text = SectionHeading.withSection(text.lines(), heading).joinToString("\n")
+        }
         if (SectionHeading.bodyRange(text.lines(), heading) != null) {
+            // Bullets under a heading since changed in the settings move to this one
+            text = withoutOwnedOutside(text, heading)
             if (absorbed.isNotEmpty()) text = removeNoteLines(text, absorbed, heading)
             // A page deleted in BooxDay takes its bullets along
             val pageIds = digest.memoPages.mapTo(mutableSetOf()) { it.pageId }

@@ -80,6 +80,13 @@ Steps (each tested on the Note Air before the next):
   wins, or how the group was written isn't known (edited before 9c), the group is written over. An edit of layout
   only (same words) leaves the group as the user made it. The editor menu has "Save Note" (the shown day's note,
   then Sync Obsidian) next to "Sync Obsidian".
+- 9c+ (decided 2026-12-22): every line of the user's own in the Memos (Notes) section goes to BooxDay, as a typed
+  text box on the day's last memo page (a new page when it doesn't fit), and leaves the note: it comes back as that
+  page's bullets. Pictures stay. Tasks get their own section: when the note has the Tasks heading, BooxDay's tasks
+  are written there (in place of its task items; the user's `- [ ]` lines become BooxDay tasks first), else they stay
+  in BooxDay's part under that heading. Headings default to BooxDay's names: Events, Memos, Tasks (saved ones stay).
+  Headings inside BooxDay's part are never taken for the user's sections. Vault writes are one at a time, and a
+  note that reads the same is not written. A page whose ink is gone (converted to text) loses its pictures.
 - 9d: meetings to the calendar (new, edited, deleted lines); which calendar gets new events is still to decide.
 
 ## Progress

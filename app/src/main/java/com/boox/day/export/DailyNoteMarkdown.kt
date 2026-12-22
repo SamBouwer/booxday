@@ -150,8 +150,9 @@ object DailyNoteMarkdown {
      * The file's new content: [block] in place of the old BooxDay part, or added at the end of a
      * file that has none, or a new file with front matter.
      */
-    fun merge(existing: String?, block: String, frontMatter: String): String {
-        if (existing.isNullOrBlank()) return frontMatter + "\n" + block + "\n"
+    fun merge(note: String?, block: String, frontMatter: String): String {
+        if (note.isNullOrBlank()) return frontMatter + "\n" + block + "\n"
+        val existing = withoutStrayMarkers(note)
         val start = existing.indexOf(START)
         val end = if (start >= 0) existing.indexOf(END, start) else -1
         if (start >= 0 && end > start) {
@@ -165,13 +166,29 @@ object DailyNoteMarkdown {
         block.replace(START, "").replace(END, "").isBlank()
 
     /** [note] without BooxDay's part (Dec 2026), and without the blank lines it leaves. */
-    fun withoutBlock(note: String): String {
+    fun withoutBlock(withStray: String): String {
+        val note = withoutStrayMarkers(withStray)
         val start = note.indexOf(START)
         val end = if (start >= 0) note.indexOf(END, start) else -1
         if (start < 0 || end < 0) return note
         val before = note.substring(0, start).trimEnd()
         val after = note.substring(end + END.length).trimStart('\n', '\r')
         return if (after.isBlank()) "$before\n" else "$before\n\n$after"
+    }
+
+    /**
+     * [note] with one BooxDay part at most (Dec 2026): marker lines besides the first start and the
+     * first end after it (left by a sync merging two versions) are taken out, the lines between kept.
+     */
+    internal fun withoutStrayMarkers(note: String): String {
+        val lines = note.lines()
+        val start = lines.indexOfFirst { it.trim() == START }
+        val end = if (start >= 0) (start + 1 until lines.size).firstOrNull { lines[it].trim() == END } ?: -1 else -1
+        val stray = lines.indices.filter { i ->
+            (lines[i].trim() == START || lines[i].trim() == END) && !(end >= 0 && (i == start || i == end))
+        }
+        if (stray.isEmpty()) return note
+        return lines.filterIndexed { i, _ -> i !in stray }.joinToString("\n")
     }
 
     private fun whenText(event: DigestEvent, use24Hour: Boolean, zone: ZoneId, locale: Locale): String {

@@ -122,4 +122,53 @@ class NoteTasksTest {
         assertEquals(TaskBox(false, "1797881769693/"), TaskBox.parse("0|1797881769693/"))  // kept by 9a
         assertNull(NoteTasks.normalize(" \n "))
     }
+
+    private val withSection = """
+        # Events
+        # Tasks
+        Some text of mine
+        - [ ] Old one %%booxday-task:a%%
+          more words
+        - [x] Typed in Obsidian
+        # Memos
+        <!-- booxday:start -->
+        ## Tasks
+        - [ ] In the block %%booxday-task:z%%
+        <!-- booxday:end -->
+    """.trimIndent()
+
+    @Test
+    fun `the note's own Tasks section comes before the list in BooxDay's part`() {
+        assertEquals(
+            listOf(Line("a", false, "", "Old one\nmore words"), Line(null, true, "", "Typed in Obsidian")),
+            NoteTasks.lines(withSection, "Tasks")
+        )
+        // Without the section: the list in BooxDay's part, under the chosen heading or "Tasks"
+        assertEquals(listOf(Line("z", false, "", "In the block")), NoteTasks.lines(withSection, "To do"))
+    }
+
+    @Test
+    fun `tasks are written in place of the section's task items, the rest stays`() {
+        val written = NoteTasks.writeTaskSection(withSection, "# Tasks", listOf("- [ ] Old one %%booxday-task:a%%", "- [x] Typed in Obsidian %%booxday-task:n%%"))!!
+        assertEquals(
+            "# Events\n# Tasks\nSome text of mine\n- [ ] Old one %%booxday-task:a%%\n- [x] Typed in Obsidian %%booxday-task:n%%\n# Memos",
+            written.substringBefore("\n<!--")
+        )
+        assertEquals(written, NoteTasks.writeTaskSection(written, "# Tasks", listOf("- [ ] Old one %%booxday-task:a%%", "- [x] Typed in Obsidian %%booxday-task:n%%")))
+        assertEquals("# Tasks\n- [ ] x %%booxday-task:x%%\n\n# Memos", NoteTasks.writeTaskSection("# Tasks\n\n# Memos", "Tasks", listOf("- [ ] x %%booxday-task:x%%")))
+        assertNull(NoteTasks.writeTaskSection("# Memos", "Tasks", emptyList()))
+    }
+
+    @Test
+    fun `a task line deleted in Obsidian deletes the task, unless BooxDay changed it later or the note was emptied`() {
+        val written = mapOf("a" to TaskBox(false, "100/", "", "Old one"), "b" to TaskBox(false, "100/", "", "Other"))
+        val note = "# Tasks\n- [ ] Old one %%booxday-task:a%%\n"
+        // Revision moved, nothing visible changed: deleted
+        assertEquals(setOf("b"), NoteTasks.deleted(note, written, mapOf("a" to TaskBox(false, "900/", "", "Old one"), "b" to TaskBox(false, "900/", "", "Other")), 50))
+        // Changed in BooxDay after the note was saved: kept; before: deleted
+        val changed = mapOf("b" to TaskBox(true, "900/", "", "Other"))
+        assertEquals(emptySet<String>(), NoteTasks.deleted(note, written, changed, 500))
+        assertEquals(setOf("b"), NoteTasks.deleted(note, written, changed, 1000))
+        assertEquals(emptySet<String>(), NoteTasks.deleted(" \n", written, changed, 1000))
+    }
 }

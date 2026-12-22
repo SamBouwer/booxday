@@ -67,6 +67,18 @@ object SectionHeading {
         return headingIndex + 1 until end
     }
 
+    /**
+     * [lines] with a section for [heading] (Dec 2026): as they are when the note has it, else with the
+     * heading added above BooxDay's own part (or at the end when there is none), after a blank line.
+     */
+    fun withSection(lines: List<String>, heading: String): List<String> {
+        if (bodyRange(lines, heading) != null) return lines
+        val block = lines.indexOfFirst { it.trim() == DailyNoteMarkdown.START }
+        val at = backOverBlankLines(lines, if (block >= 0) block else lines.size, 0)
+        val added = (if (at > 0) listOf("") else emptyList()) + asHeading(heading) + (if (block >= 0) listOf("") else emptyList())
+        return lines.subList(0, at) + added + lines.subList(at, lines.size)
+    }
+
     /** [title] as a Markdown heading, for writing it: `Meetings` becomes `# Meetings`. */
     fun asHeading(title: String): String =
         if (title.trimStart().startsWith("#")) title.trim() else "# ${title.trim()}"

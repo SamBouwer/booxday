@@ -105,3 +105,27 @@ fun removeNoteLines(noteContent: String, removed: List<String>, heading: String)
     drop.asReversed().forEach { lines.removeAt(it) }
     return lines.joinToString("\n")
 }
+
+/**
+ * Memo pages whose group BooxDay wrote ([written]) and that is gone from the note now, owner and all
+ * (Dec 2026, decided 2026-12-22: their text goes in BooxDay too). None for a note emptied
+ * completely: that may be a sync gone wrong rather than the user.
+ */
+fun deletedOwners(noteContent: String, written: Set<String>): Set<String> {
+    if (noteContent.isBlank()) return emptySet()
+    val inNote = noteContent.lines().mapNotNullTo(HashSet()) { ownerOf(it)?.first }
+    return written.filterTo(LinkedHashSet()) { it !in inNote }
+}
+
+/**
+ * The note without BooxDay's bullets outside the Notes section (Dec 2026: written under a heading
+ * since changed in the settings); they are written again in the section.
+ */
+fun withoutOwnedOutside(noteContent: String, heading: String): String {
+    val lines = noteContent.lines().toMutableList()
+    val body = SectionHeading.bodyRange(lines, heading) ?: return noteContent
+    val stale = lines.indices.filter { it !in body && ownerOf(lines[it]) != null }
+    if (stale.isEmpty()) return noteContent
+    stale.asReversed().forEach { lines.removeAt(it) }
+    return lines.joinToString("\n")
+}
