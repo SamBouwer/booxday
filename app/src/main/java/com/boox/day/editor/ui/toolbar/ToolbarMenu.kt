@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -53,6 +54,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.navigation.NavController
 import com.boox.day.R
+import com.boox.day.export.DailyNotes
 import com.boox.day.export.ObsidianSync
 import com.boox.day.data.AppRepository
 import com.boox.day.data.datastore.BUTTON_SIZE
@@ -85,6 +87,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 
 /**
  * Width of the toolbar menu (≡) and of the tool menus shown in it (Oct 2026): wide enough for
@@ -215,6 +218,7 @@ fun ToolbarMenu(
     val snackManager = LocalSnackContext.current
     val appRepository = remember { AppRepository(context) }
     val syncObsidian = remember { ObsidianSync.settingsIfOn(context) != null }
+    val saveNote = remember { DailyNotes.isEnabled(context) }
 
     var showExportDialog by remember { mutableStateOf(false) }
 
@@ -448,6 +452,21 @@ fun ToolbarMenu(
                         ) {
                             onScreenRefresh()
                             onClose()
+                        }
+
+                        // Dec 2026: writes the shown day's daily note now (as Write Today's Note in
+                        // Preferences does for today), then asks Obsidian to sync when a sync mode is chosen
+                        val noteDay = state.dayDate
+                        if (saveNote && noteDay != null) {
+                            MenuItem(label = "Save Note", icon = Icons.Default.Save) {
+                                onClose()
+                                scope.launch {
+                                    val text = runCatching { DailyNotes.writeNote(context, LocalDate.parse(noteDay), createMissing = true) }
+                                        .onSuccess { withContext(Dispatchers.Main) { ObsidianSync.afterExplicitWrite(context) } }
+                                        .fold({ "Saved $it" }, { "Not saved: ${it.message ?: "the folder can't be written to"}" })
+                                    snackManager.displaySnack(SnackConf(text = text, duration = SnackConf.DURATION_STANDARD))
+                                }
+                            }
                         }
 
                         // Dec 2026: opens Obsidian to sync the vault, when a sync mode is chosen

@@ -46,11 +46,25 @@ fun ownersInNotes(noteContent: String, heading: String): Set<String> {
 }
 
 /**
+ * The groups edited in Obsidian (Dec 2026, phase 9c): their hash no longer matches. Each owner's
+ * lines without BooxDay's comments, as the note has them now.
+ */
+fun editedOwnedGroups(noteContent: String, heading: String): Map<String, List<String>> {
+    val lines = noteContent.lines()
+    val body = SectionHeading.bodyRange(lines, heading) ?: return emptyMap()
+    return body.filter { ownerOf(lines[it]) != null }
+        .groupBy({ ownerOf(lines[it])!!.first }, { lines[it] })
+        .filter { (_, group) -> group.firstNotNullOfOrNull { ownerOf(it)?.second } != groupHash(group.map(::withoutOwner)) }
+        .mapValues { (_, group) -> group.map(::withoutOwner) }
+}
+
+/**
  * [bullets] as [owner]'s group in the Notes section: in place of the group written before, or at
  * the section's end when there is none. Empty [bullets] removes the group. The note is returned
- * unchanged when the user has edited the group, and null when it has no such heading.
+ * unchanged when the user has edited the group (unless [overwrite]: BooxDay's change is the newer,
+ * phase 9c), and null when it has no such heading.
  */
-fun writeOwnedNotes(noteContent: String, owner: String, bullets: List<String>, heading: String): String? {
+fun writeOwnedNotes(noteContent: String, owner: String, bullets: List<String>, heading: String, overwrite: Boolean = false): String? {
     val lines = noteContent.lines().toMutableList()
     val body = SectionHeading.bodyRange(lines, heading) ?: return null
     val owned = body.filter { ownerOf(lines[it])?.first == owner }
@@ -64,7 +78,7 @@ fun writeOwnedNotes(noteContent: String, owner: String, bullets: List<String>, h
     }
     val current = owned.map { withoutOwner(lines[it]) }
     val writtenHash = owned.firstNotNullOfOrNull { ownerOf(lines[it])?.second }
-    if (writtenHash != groupHash(current) || current == bullets) return noteContent
+    if ((writtenHash != groupHash(current) && !overwrite) || current == bullets) return noteContent
     owned.asReversed().forEach { lines.removeAt(it) }
     lines.addAll(owned.first(), marked)
     return lines.joinToString("\n")

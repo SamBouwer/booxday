@@ -4,6 +4,7 @@ import com.boox.day.today.DayDigest
 import com.boox.day.today.DigestEvent
 import com.boox.day.today.DigestMemoPage
 import com.boox.day.vault.MeetingEntry
+import com.boox.day.vault.NoteMemos
 import com.boox.day.vault.PagePicture
 import com.boox.day.vault.SectionHeading
 import com.boox.day.vault.VaultSettings
@@ -22,7 +23,8 @@ import java.util.Locale
  * - timed events are added to the Meetings section as `- HH:MM - HH:MM: Title`, and never changed
  *   or removed there afterwards (the user's bullets under them are safe);
  * - each memo page is a group of bullets in the Notes section: its picture, then its text. The
- *   group follows the page until the user edits it ([writeOwnedNotes]);
+ *   group follows the page until the user edits it ([writeOwnedNotes]); the edit then corrects
+ *   the page's text ([VaultNoteMemos]);
  * - the rest (all-day events, tasks, pages not read yet) stays in BooxDay's own part of the note.
  * A section whose heading the note doesn't have is left to BooxDay's part as well.
  */
@@ -31,13 +33,17 @@ object VaultDailyNote {
     /** The note with its sections brought up to date, and what is in them (so BooxDay's part leaves it out). */
     data class Update(val note: String, val eventsInMeetings: Set<String>, val pagesInNotes: Set<String>)
 
-    /** [pictures]: page id to the page's picture in the vault ([VaultPagePictures]). */
+    /**
+     * [pictures]: page id to the page's picture in the vault ([VaultPagePictures]). [overwrite]: pages
+     * whose group was edited in Obsidian, but changed later in BooxDay ([VaultNoteMemos]).
+     */
     fun update(
         note: String,
         digest: DayDigest,
         settings: VaultSettings,
         zone: ZoneId = ZoneId.systemDefault(),
-        pictures: Map<String, PagePicture> = emptyMap()
+        pictures: Map<String, PagePicture> = emptyMap(),
+        overwrite: Set<String> = emptySet()
     ): Update {
         var text = note
 
@@ -64,7 +70,7 @@ object VaultDailyNote {
                 if (bullets.isEmpty()) {
                     if (page.pageId in written) pagesInNotes += page.pageId
                 } else {
-                    text = writeOwnedNotes(text, page.pageId, bullets, heading)!!
+                    text = writeOwnedNotes(text, page.pageId, bullets, heading, overwrite = page.pageId in overwrite)!!
                     pagesInNotes += page.pageId
                 }
             }
@@ -93,11 +99,7 @@ object VaultDailyNote {
     /** The page's [picture] (when there is one) and its text and text boxes as bullets, one per line. */
     internal fun bulletsOf(page: DigestMemoPage, picture: PagePicture? = null): List<String> =
         listOfNotNull(picture?.let { "- ${it.embed()}" }) +
-            (listOfNotNull(page.text) + page.textBoxes)
-                .flatMap { it.lines() }
-                .map { it.trim().removePrefix("- ").removePrefix("* ").removePrefix("• ").trim() }
-                .filter { it.isNotEmpty() }
-                .map { "- $it" }
+            (listOfNotNull(page.text) + page.textBoxes).flatMap(NoteMemos::textLines).map { "- $it" }
 
     // Locale.ROOT: digits stay 0-9 whatever the tablet's language
     private val CLOCK = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)

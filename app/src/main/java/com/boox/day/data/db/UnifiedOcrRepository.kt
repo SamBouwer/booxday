@@ -927,6 +927,25 @@ class UnifiedOcrRepository(context: Context) {
     }
 
     /**
+     * A page's text corrected by the user (Dec 2026: edited in the Obsidian daily note). Search finds
+     * the new words; the ink and the page's other reading results stay. False when the page has no text yet.
+     */
+    suspend fun correctText(sourceType: OcrSource, sourceId: String, pageId: String, text: String): Boolean = withContext(Dispatchers.IO) {
+        val existing = dao.getOcrText(UnifiedOcrText.generateId(sourceType, sourceId, pageId)) ?: return@withContext false
+        dao.upsertOcrText(
+            existing.copy(
+                text = text,
+                textNormalized = normalizeForSearch(text),
+                cleanText = text,
+                wordCount = countWords(text),
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+        Log.d(TAG, "Corrected text: ${existing.id}")
+        true
+    }
+
+    /**
      * Delete OCR text by ID.
      * Used for event profile cleanup when events are deleted.
      *

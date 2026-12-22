@@ -68,8 +68,18 @@ Steps (each tested on the Note Air before the next):
 - 9a: task ticks working: done 2026-12-21, round trip confirmed on the Note Air and laptop. Not by clock: a task's
   update time also moves when nothing visible changes (its ink laid out again), so a box is taken from the note
   when BooxDay's box is still as written; ticked on both sides, they agree. Re-reads for a minute after Sync Obsidian.
-- 9b: task text edits and new tasks.
-- 9c: memo text corrections.
+- 9b: task text edits and new tasks: done 2026-12-22, tested on the Note Air. Words and priority edited in the
+  Tasks list go to the task (a handwritten task keeps its ink; the words correct its reading), and a `- [ ]` line
+  without an id becomes a typed task; the note is written at once so it gets its id.
+- 9c: memo text corrections: a group whose hash no longer matches was edited in Obsidian. A group is made of
+  parts: the page's reading, then each text box (handwriting converted on the page is a text box, not a reading;
+  found on 2026-12-22). The parts as last written are kept per day on the tablet; an edited line goes back to the
+  part it came from (the reading via `UnifiedOcrRepository.correctText`, a text box gets the new words, as edited
+  on the page), and the group is written again. Added lines join the part before them; lines changed across parts
+  in another number can't be placed and stay the user's. Changed in BooxDay too, the newer wins; when BooxDay's
+  wins, or how the group was written isn't known (edited before 9c), the group is written over. An edit of layout
+  only (same words) leaves the group as the user made it. The editor menu has "Save Note" (the shown day's note,
+  then Sync Obsidian) next to "Sync Obsidian".
 - 9d: meetings to the calendar (new, edited, deleted lines); which calendar gets new events is still to decide.
 
 ## Progress

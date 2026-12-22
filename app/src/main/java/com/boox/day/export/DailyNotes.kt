@@ -128,9 +128,12 @@ object DailyNotes {
         val tree = DailyNoteWriter.chosenFolder(context) ?: throw VaultNotUsable("choose the vault folder first")
         val path = vault.notePath(loaded.date) ?: throw VaultNotUsable("the note path in Preferences can't be used")
         val files = SafVault(context, tree)
-        // Boxes ticked in Obsidian go to the tasks first, so this write keeps them (VaultNoteTasks)
+        // Edits made in Obsidian go to the tasks and memo pages first, so this write keeps them
+        // (VaultNoteTasks, VaultNoteMemos)
         val current = runCatching { files.readWithModified(path) }.getOrNull()
-        val digest = if (VaultNoteTasks.pull(context, loaded.date, current?.first, current?.second ?: 0L)) {
+        val tasksChanged = VaultNoteTasks.pull(context, loaded.date, current?.first, current?.second ?: 0L)
+        val memos = VaultNoteMemos.pull(context, loaded.date, current?.first, current?.second ?: 0L, vault.notesHeading)
+        val digest = if (tasksChanged || memos.corrected.isNotEmpty()) {
             DayDigestLoader(context).load(loaded.date, withMemoText = true, withFullTaskText = true, withWidgetRevision = true)
         } else loaded
         // Pictures only for a note there is (or will be): none for a day BooxDay leaves alone
@@ -141,7 +144,7 @@ object DailyNotes {
             val note = existing
                 ?: if (createMissing || vault.autoCreateNotes) vault.newNote(digest.date, readTemplate(files, vault))
                 else throw NoteNotInVault(path.joinToString("/"))
-            val update = VaultDailyNote.update(note, digest, vault, pictures = pictures)
+            val update = VaultDailyNote.update(note, digest, vault, pictures = pictures, overwrite = memos.overwrite)
             val block = DailyNoteMarkdown.block(
                 digest.copy(events = digest.events.filter { it.id !in update.eventsInMeetings }),
                 use24Hour,
@@ -159,6 +162,7 @@ object DailyNotes {
             else DailyNoteMarkdown.merge(update.note, block, frontMatter = "")
         }
         VaultNoteTasks.remember(context, digest)
+        VaultNoteMemos.remember(context, digest)
         return path.joinToString("/")
     }
 

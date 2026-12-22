@@ -108,8 +108,9 @@ object VaultNoteTasks {
     }
 
     /**
-     * Today's note, read when vault mode is on (BooxDay came to the front). When something was taken,
-     * the note is written at once, so new tasks get their ids. Never throws.
+     * Today's note, read when vault mode is on (BooxDay came to the front): its tasks, and its memo
+     * text ([VaultNoteMemos]). When a task was taken, the note is written at once, so new tasks get
+     * their ids. Never throws.
      */
     suspend fun pullToday(context: Context) {
         runCatching {
@@ -119,8 +120,11 @@ object VaultNoteTasks {
             val today = LocalDate.now()
             val path = settings.notePath(today) ?: return
             val (note, modified) = SafVault(app, tree).readWithModified(path) ?: return
-            if (pull(app, today, note, modified)) DailyNotes.writeNote(app, today)
-        }.onFailure { Log.w(TAG, "Couldn't take today's note's tasks: ${it.message}") }
+            val tasksChanged = pull(app, today, note, modified)
+            // A memo group corrected from, or given way to BooxDay's newer words, is written again at once
+            val memos = VaultNoteMemos.pull(app, today, note, modified, settings.notesHeading)
+            if (tasksChanged || memos.overwrite.isNotEmpty()) DailyNotes.writeNote(app, today)
+        }.onFailure { Log.w(TAG, "Couldn't take today's note's edits: ${it.message}") }
     }
 
     private val laterScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
