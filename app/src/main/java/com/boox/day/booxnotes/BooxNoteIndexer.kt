@@ -435,6 +435,7 @@ class BooxNoteIndexer(
     private val quotaManager by lazy { OcrQuotaManager(context) }
     private val unifiedOcrRepository by lazy { UnifiedOcrRepository(context) }
     private val smartLinkEventRepository by lazy { SmartLinkEventRepository(context, eventRepository) }
+    private val notesAppSource by lazy { BooxNotesAppSource(context) }
     var semanticGeniusService: SemanticGeniusService? = null
 
     private fun isSmartLinkRuntimeEnabled(): Boolean =
@@ -1205,9 +1206,14 @@ class BooxNoteIndexer(
         }
     }
 
-    /** Pen marks on books and PDFs aren't notes. Leaving scannedIds, they are removed like a deleted note. */
     private suspend fun discoverNotesSmart(): DiscoveryResult {
-        val found = discoverDocuments()
+        val found = withoutAnnotations(discoverDocuments())
+        if (found.notes.isNotEmpty()) return found
+        return discoverFromNotesApp(found) ?: found
+    }
+
+    /** Pen marks on books and PDFs aren't notes. Leaving scannedIds, they are removed like a deleted note. */
+    private fun withoutAnnotations(found: DiscoveryResult): DiscoveryResult {
         val annotations = found.notes
             .filter { it.nativeTitle.isNullOrBlank() && it.providerTitle.isNullOrBlank() }
             .map { it.uniqueId }
@@ -1218,6 +1224,25 @@ class BooxNoteIndexer(
         return found.copy(
             notes = found.notes.filter { it.uniqueId !in annotations },
             scannedIds = found.scannedIds - annotations
+        )
+    }
+
+    /**
+     * Third way to find notes, when `.ksync` and the Mail provider found none (older firmware keeps
+     * notebooks in the Notes app; see [BooxNotesAppSource]). Stale notes are kept, not deleted, as with
+     * the provider fallback: this list may not be the whole picture, and deleting drops a note's links.
+     */
+    private fun discoverFromNotesApp(primary: DiscoveryResult): DiscoveryResult? {
+        val notes = notesAppSource.getAllNotes().map { providerToDiscoveredNote(it) }
+        if (notes.isEmpty()) return null
+        Log.i(TAG, "Found ${notes.size} notes in the Notes app after ${primary.recoveryPath} found none")
+        return DiscoveryResult(
+            notes = notes,
+            scannedIds = notes.map { it.uniqueId }.toSet(),
+            recoveryPath = "notes_app_fallback",
+            nativeErrorRaw = primary.nativeErrorRaw,
+            canDeleteStale = false,
+            zeroPageRecovered = notes.count { it.pageCountRecovered }
         )
     }
 
@@ -1603,22 +1628,8 @@ class BooxNoteIndexer(
         return BooxNative.getPageIdsFromShapeDirectory(uniqueId)
     }
 
-    private fun extractPageIdsFromProvider(provider: NoteReference): List<String> {
-        val raw = provider.pageNameList?.trim().orEmpty()
-        if (raw.isBlank()) return emptyList()
-
-        return try {
-            val arr = org.json.JSONArray(raw)
-            buildList {
-                for (i in 0 until arr.length()) {
-                    val pageId = arr.optString(i)
-                    if (pageId.isNotBlank()) add(pageId)
-                }
-            }
-        } catch (_: Exception) {
-            emptyList()
-        }
-    }
+    private fun extractPageIdsFromProvider(provider: NoteReference): List<String> =
+        BooxNotesAppSource.parsePageNameList(provider.pageNameList)
 
     private fun normalizeTimestampToMs(raw: Long): Long {
         if (raw <= 0L) return 0L

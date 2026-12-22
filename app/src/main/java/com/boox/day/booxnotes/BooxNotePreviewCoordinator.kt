@@ -1,6 +1,7 @@
 package com.boox.day.booxnotes
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -19,7 +20,8 @@ import kotlin.math.roundToInt
 enum class BooxPreviewSource {
     NATIVE,
     STROKE_FALLBACK,
-    RESOURCE_TEXT
+    RESOURCE_TEXT,
+    BOOX_THUMBNAIL
 }
 
 data class BooxPreviewDiagnostics(
@@ -63,7 +65,8 @@ sealed interface BooxNotePreviewResult {
 }
 
 class BooxNotePreviewCoordinator(
-    private val ksyncBase: String = BooxNative.KSYNC_BASE_PATH
+    private val ksyncBase: String = BooxNative.KSYNC_BASE_PATH,
+    private val thumbnailDir: String = BooxNotesAppSource.THUMBNAIL_DIR
 ) {
     suspend fun loadPreview(
         note: BooxNoteIndex,
@@ -158,6 +161,22 @@ class BooxNotePreviewCoordinator(
             attemptedPageIds = attemptOrder
         )
 
+        // Last resort: the Notes app's own thumbnail, for firmware whose pages aren't in .ksync
+        // (see BooxNotesAppSource). Boox keeps one per note, so it only stands in for the first page.
+        if (targetPageIndex == 0) {
+            loadBooxThumbnail(note.uniqueId)?.let { bitmap ->
+                return@withContext BooxNotePreviewResult.ImagePreview(
+                    bitmap = bitmap,
+                    pageId = recoveredPageIds.firstOrNull().orEmpty(),
+                    source = BooxPreviewSource.BOOX_THUMBNAIL,
+                    totalPages = totalPages,
+                    currentPageIndex = 0,
+                    pageIds = recoveredPageIds,
+                    diagnostics = fallbackDiagnostics
+                )
+            }
+        }
+
         BooxNotePreviewResult.Unavailable(
             totalPages = totalPages,
             currentPageIndex = targetPageIndex,
@@ -179,6 +198,16 @@ class BooxNotePreviewCoordinator(
         }.map { it.trim() }
             .filter { it.isNotEmpty() }
             .distinct()
+    }
+
+    private fun loadBooxThumbnail(noteId: String): Bitmap? {
+        val file = BooxNotesAppSource.thumbnailFile(noteId, thumbnailDir) ?: return null
+        return try {
+            BitmapFactory.decodeFile(file.path)
+        } catch (e: Exception) {
+            Log.w(TAG, "Boox thumbnail could not be read for $noteId: ${e.message}")
+            null
+        }
     }
 
     private fun tryNativeRender(
